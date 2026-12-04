@@ -391,5 +391,7 @@ anchors = anchors(anchors >= 3 & anchors <= length(NN)-1);
 if isempty(anchors)
     cap = NaN; return
 end
-X = mean(NN(anchors + (-2:1)), 1);    % [X(-2) X(-1) X(0) X(1)]
+% one row per anchor (a single anchor would give a column: a vector indexed
+% by a vector keeps the orientation of the vector indexed)
+X = mean(reshape(NN(anchors(:) + (-2:1)), [], 4), 1);    % [X(-2) X(-1) X(0) X(1)]
 cap = round(1000 * (X(3) + X(4) - X(2) - X(1)) / 4, 2);
