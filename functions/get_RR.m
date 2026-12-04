@@ -4,7 +4,9 @@
 %   [RR, RR_t, peaks, signal, times, polarity, HR] = get_RR(signal, times, params)
 %
 % Inputs:
-%   signal - raw ECG or PPG signal, 1 x N or N x 1
+%   signal - raw ECG or PPG signal, 1 x N or N x 1; non-finite samples are
+%            filled first (pchip between finite samples, the nearest finite
+%            value at the ends)
 %   times  - time vector in ms, same length as signal (e.g. EEG.times);
 %            an error is thrown if it looks like seconds
 %   params - struct. Required fields:
@@ -105,6 +107,19 @@ if numel(times) ~= nSamp
     error('get_RR: times must have the same number of samples as signal.');
 end
 
+% Non-finite samples (NaN, Inf), which the filters cannot take: interpolated
+% (pchip), and set to the nearest finite sample before the first and after
+% the last one (extrapolating a cubic over a run of samples diverges)
+ok = isfinite(signal);
+if ~any(ok)
+    error('get_RR: the %s holds no finite sample (all NaN or Inf).', upper(sig_type));
+end
+if ~all(ok)
+    warning('get_RR: %d non-finite samples (%.2f%%) - interpolating before filtering.', ...
+        sum(~ok), 100 * sum(~ok) / nSamp);
+    signal = fill_nonfinite(signal);
+end
+
 polarity = [];
 %=========================================================================
 %  ECG - Pan-Tompkins QRS detector
@@ -134,12 +149,8 @@ if strcmpi(sig_type, 'ecg')
     % signal barely varies around its offset. (After the band-pass, a
     % constant keeps a fraction of its offset: the FIR high-pass does not
     % reach zero gain at 0 Hz.)
-    ok = isfinite(signal);
-    if ~any(ok)
-        error('get_RR: the ECG holds no finite sample (all NaN or Inf).');
-    end
-    dev = prctile(abs(signal(ok) - median(signal(ok))), 95);
-    if isempty(dev) || dev <= 1e-5 * abs(median(signal(ok)))
+    dev = prctile(abs(signal - median(signal)), 95);
+    if isempty(dev) || dev <= 1e-5 * abs(median(signal))
         error('get_RR: ECG amplitude too small - likely a flat line.');
     end
 
@@ -147,16 +158,6 @@ if strcmpi(sig_type, 'ecg')
     if isfield(params, 'ecg_bandpass') && isequal(params.ecg_bandpass, false)
         fprintf('  Bandpass filter: skipped (pre-filtered externally)\n');
     else
-        % Interpolate non-finite samples before filtering
-        non_finite = ~isfinite(signal);
-        if any(non_finite)
-            n_bad = sum(non_finite);
-            warning('get_RR: %d non-finite samples (%.2f%%) - interpolating before filtering.', ...
-                n_bad, 100 * n_bad / numel(signal));
-            t      = (1:numel(signal))';
-            signal = interp1(t(~non_finite), signal(~non_finite), t, 'pchip', 'extrap');
-        end
-
         hp_order = 3 * round(fs / bp_cutoff(1));
         b_hp     = fir1(hp_order, bp_cutoff(1) / (fs/2), 'high');
         check_length(numel(signal), b_hp, fs, 'ECG', sprintf('%g-Hz high-pass', bp_cutoff(1)), 'ecg_bandpass');
@@ -518,6 +519,18 @@ end  % main function
 %% =========================================================================
 %  Helpers
 % =========================================================================
+function x = fill_nonfinite(x)
+% Non-finite samples of a column: pchip between finite ones, the nearest
+% finite value before the first and after the last
+ok = isfinite(x);
+if sum(ok) < 2, x(:) = x(find(ok, 1)); return; end
+t = (1:numel(x))';
+x(~ok) = interp1(t(ok), x(ok), t(~ok), 'pchip');
+i1 = find(ok, 1); i2 = find(ok, 1, 'last');
+x(1:i1-1) = x(i1);
+x(i2+1:end) = x(i2);
+end
+
 function minPeakHeight = estimateMinPeakHeight(sig, method)
 switch lower(method)
     case 'mad'

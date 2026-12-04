@@ -318,6 +318,7 @@ if ~strcmpi(params.heart_signal,'off')
         NN   = RR;
         NN_t = (Rpeaks(2:end) - 1) / EEG.srate;   % sec, time of the beat ending each interval
         HR   = 60 ./ NN;
+        idx_interp = false(size(NN));             % no synthetic intervals
         EEG.brainbeats.preprocessings.NN = NN;
         EEG.brainbeats.preprocessings.NN_times = NN_t;
 
@@ -626,7 +627,7 @@ if ~strcmpi(params.heart_signal,'off')
           params.file_length = file_length;
 
           % Extract HRV measures
-          [features_hrv, params] = get_hrv_features(NN, NN_t, params);
+          [features_hrv, params] = get_hrv_features(NN, NN_t, params, idx_interp);
 
           Features.HRV = features_hrv;
           Features.HRV.time.heart_rate = round(mean(HR,'omitnan'),1);

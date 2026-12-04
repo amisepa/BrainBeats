@@ -92,25 +92,41 @@ headers of the test and validation scripts.
 - 'individualized' EEG bands: only alpha is individualized.
 - EEG aperiodic activity: exponent and offset, and the spectrum and band power with the
   aperiodic component removed, as in ASCENT (specparam; offer to install it when missing).
+- Heart rhythm coherence: no recording with a known coherent rhythm (paced slow breathing,
+  heart-focused meditation) has been scored yet; only synthetic rhythms and resting data.
 
 ## Robustness
 - IBIs are computed after synthetic beats are dropped: compute them before.
 - 'rr' mode cannot take a PAT: accept a numeric 'ppg_transit'.
 - Nonlinear EEG features are O(N^2) on whole recordings and on by default (ASCENT's fuzzy
   entropy is twice as fast as v1.6's, still O(N^2)): use 30-60 s windows.
+- get_sqi_ppg (from Li & Clifford's code, kept as is): the first template beat starts at the
+  autocorrelation peak, not at the first beat; the template counters reset after the first
+  beat; draw_dtw's de-duplication skips the last pair; SQI2's comment says linear resampling,
+  the code uses a spline. Check against the paper before changing (it changes the SQI).
 
 ## Python port (branch python-port)
-- Carry over the v1.7 changes: PPG polarity, adaptive ectopic rule and RR_ALTERNATION,
-  Lomb-Scargle in ms^2 and its grid, half-open EEG bands, asymmetry sign, qEEG paf, no 'mode',
-  HRV LF/HF from the same 120-s windows, bad-epoch metric, relative thresholds, surrogate
-  exclusions, max statistic default, pNN50 > 50 ms on differences rounded to 1 us, median
-  and SEF90 from the bin edges, 'hrv_norm' NaN without LF, sub-sample beat times (vertex
-  of the parabola through each peak or onset and its neighbors) for RR and RR_t, PPG
-  polarity from the quantile skewness of the slope (5th/95th percentiles, warning below 0.2),
-  'keep_heart' channel filtered like the EEG, get_RR minimum durations (ECG 3 s, PPG 12 s),
-  cleaning plots in 'a.u.'.
+- Heart and HRV side ported (python-port, 2026-12-04): get_RR (ECG, PPG), clean_rr,
+  rr_alternation, SQI (ECG, PPG), rpeak_qa, the heart block of brainbeats_process, HRV v1.7
+  and heart rhythm coherence; identical to MATLAB on the sample data, 64 ds003838 ECG + PPG
+  recordings and 48 MIT-BIH records (python/tests/test_*_parity.py). Open items of the port:
+  docs/TODO.md on that branch.
+- Still to carry over: half-open EEG bands, asymmetry sign, qEEG paf, no 'mode', median and
+  SEF90 from the bin edges, bad-epoch metric, relative thresholds, surrogate exclusions, max
+  statistic default, 'keep_heart' channel filtered like the EEG, cleaning plots in 'a.u.',
+  HEP v1.7.
 
 ## Decisions (with the reason, so they are not reopened)
+- 2026-12-04: the coherence peak is the highest local maximum between 0.04 and 0.26 Hz, not the
+  highest value: the highest value can be the flank of a peak just outside the range (a pure
+  rhythm at 0.27 Hz scored 6.7, above an in-range one). Windows mostly filled by clean_rr's
+  synthetic beats are left out (clean_rr fills every gap, so the coverage rule alone never
+  triggered).
+- 2026-12-03: heart rhythm coherence follows HeartMath's published method (fixed 0.030-Hz peak
+  integral, power below and above it from 0.0033 Hz). Individualized peak bounds made the score
+  depend on the rhythm's frequency and separate a sinusoid from a broad band less well; a
+  0.04-Hz lower limit made the 2025 score explode on noise and fall as a rhythm grew;
+  Lomb-Scargle and 52-s windows changed little (`tests/compare_coherence_variants.m`).
 - 2026-11-02: heart artifact not removed by default; ICA, CARACAS, ECG correlation, ECG
   regression and SSP are options to compare (each removed part of a synthetic response).
 - 2026-11-02: no silent PPG pulse-arrival-time correction without an ECG (the EEG estimate was

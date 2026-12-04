@@ -2,10 +2,14 @@
 %
 % Usage:
 %   [HRV, params] = get_hrv_features(NN, NN_times, params)
+%   [HRV, params] = get_hrv_features(NN, NN_times, params, synthetic)
 %
 % Inputs:
 %   NN       - NN intervals (s), e.g. from clean_rr
 %   NN_times - time of each NN interval (s)
+%   synthetic - optional, true for the intervals clean_rr inserted in gaps
+%              (its idx_interp output): the coherence score leaves out the
+%              windows they fill (see GET_HRV_COHERENCE)
 %   params   - struct. Required: .hrv_time, .hrv_frequency, .hrv_nonlinear
 %              (true/false for each domain). Optional:
 %              .hrv_spec    - PSD method: 'LombScargle' (default),
@@ -37,7 +41,10 @@
 %                  estimated (< 60 s). Also lfhf, ttlpwr (hrv_norm only),
 %                  pwr/pwr_freqs (spectrum of the last window of each window
 %                  length over its bands, concatenated: ULF, VLF, then LF and
-%                  HF; ms^2/Hz, or unitless), bands (Hz)
+%                  HF; ms^2/Hz, or unitless), bands (Hz), and coherence:
+%                  heart rhythm coherence, HeartMath's coherence score
+%                  (.score), coherence ratio (.ratio) and frequency (.freq),
+%                  and their 64-s windows (see GET_HRV_COHERENCE)
 %     .nonlinear - Poincare SD1, SD2 (ms) and SD1SD2, FE (fuzzy entropy) and
 %                  FD (box-counting fractal dimension) from the ASCENT plugin
 %                  (see BB_FUZZY_FRACTAL; NaN without it), PRSA_AC, PRSA_DC (ms)
@@ -72,7 +79,9 @@
 %
 % Copyright (C) - Cedric Cannard, 2023
 
-function [HRV, params] = get_hrv_features(NN, NN_times, params)
+function [HRV, params] = get_hrv_features(NN, NN_times, params, synthetic)
+
+if nargin < 4, synthetic = []; end
 
 %% Time domain
 
@@ -282,6 +291,10 @@ if params.hrv_frequency
     if isfield(HRV.frequency,'hf')
         HRV.frequency.hf = rnd(mean(HRV.frequency.hf,'omitnan'));
     end
+
+    % Heart rhythm coherence (HeartMath coherence score and ratio; its own
+    % 64-s windows and spectrum, whatever hrv_spec)
+    HRV.frequency.coherence = get_hrv_coherence(NN, NN_times, synthetic);
 end
 
 %% Nonlinear domain
@@ -293,7 +306,9 @@ if params.hrv_nonlinear
     SDSD = std(diff(NN));
     SDRR = std(NN);
     SD1 = (1 / sqrt(2)) * SDSD;     % measures the width of poincare cloud
-    SD2 = sqrt((2 * SDRR^2) - (0.5 * SDSD^2));      % measures the length of the poincare cloud
+    sd2sq = (2 * SDRR^2) - (0.5 * SDSD^2);
+    sd2sq(sd2sq < 0) = 0;           % rounding (an alternating series has no length): not complex
+    SD2 = sqrt(sd2sq);              % measures the length of the poincare cloud
     HRV.nonlinear.Poincare.SD1 = round(SD1*1000,3);      % in ms
     HRV.nonlinear.Poincare.SD2 = round(SD2*1000,3);      % in ms
     HRV.nonlinear.Poincare.SD1SD2 = round(SD1/SD2,3);

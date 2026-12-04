@@ -117,7 +117,7 @@ EEG = brainbeats_process(pop_select(EEG,'nochannel',{'PPG'}), 'analysis','featur
     'heart_signal','ecg', 'heart_channels',{'ECG'}, 'clean_eeg',true, 'linenoise',50, 'save',false);
 ```
 
-- HRV: SDNN, RMSSD, pNN50; VLF, LF, HF power and LF/HF; Poincaré, fuzzy entropy, fractal dimension, PRSA.
+- HRV: SDNN, RMSSD, pNN50; VLF, LF, HF power and LF/HF; heart rhythm coherence (HeartMath's coherence score and ratio); Poincaré, fuzzy entropy, fractal dimension, PRSA.
 - EEG: RMS, variance, skewness, kurtosis; band power, individual alpha frequency, alpha asymmetry, band ratios, spectral edges; fuzzy entropy, fractal dimension.
 
 <p align="center" width="100%">
@@ -144,6 +144,7 @@ EEG = brainbeats_process(pop_select(EEG,'nochannel',{'PPG'}), 'analysis','featur
 - **HEP without 'clean_eeg'** needs EEG that is already high-pass filtered: BrainBeats stops otherwise.
 - **HRV**: occasional ectopic beats are corrected. Frequent ones or atrial fibrillation give a warning: HRV values are then unreliable.
 - **Fuzzy entropy changed in v1.7** (now from ASCENT): do not pool it with values from older versions.
+- **Heart rhythm coherence** follows HeartMath's published method, but their devices' spectral settings are not published: compare the scores within BrainBeats, not with emWave or Inner Balance scores.
 - **Brain-heart coherence** (`'analysis','coherence'`, command line only) is experimental: do not interpret it.
 
 

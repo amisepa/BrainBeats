@@ -11,7 +11,8 @@
 %
 % Outputs:
 %   hrv - table of HRV features (one row): time domain, mean ULF/VLF/LF/HF/LF-HF
-%         power across windows, Poincare SD1/SD2, PRSA, fuzzy entropy, fractal
+%         power across windows, heart rhythm coherence (score, ratio,
+%         frequency), Poincare SD1/SD2, PRSA, fuzzy entropy, fractal
 %         dimension (and MFE peak scale and area under the curve if present).
 %         Empty if Features.HRV does not exist.
 %   eeg - table of EEG features (one row, channel features as one column per
@@ -67,6 +68,13 @@ if isfield(Features,'HRV')
         if isfield(Features.HRV.frequency,'lfhf')
             hrv(:,size(hrv,2)+1) = table(mean(Features.HRV.frequency.lfhf));
             hrv.Properties.VariableNames(end) = {'LF/HF'};
+        end
+
+        % Heart rhythm coherence (HeartMath)
+        if isfield(Features.HRV.frequency,'coherence')
+            c = Features.HRV.frequency.coherence;
+            hrv(:,size(hrv,2)+(1:3)) = table(c.score, c.ratio, c.freq);
+            hrv.Properties.VariableNames(end-2:end) = {'Coherence score' 'Coherence ratio' 'Coherence frequency'};
         end
     end
 

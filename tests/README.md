@@ -17,6 +17,7 @@ results and the date they were obtained). Run them from this folder, with EEGLAB
 | `test_thresholds.m` | Thresholds that must not depend on the data's units (rank, ECG flatline, PPG clipping) | seconds |
 | `test_detect_ecg_artifacts.m` | ECG artifact detection on a synthetic ECG with a muscle burst, a movement excursion and two close bursts and a baseline drift and a stretch of taller heartbeats that must not be flagged ('window' and 'moving'; same mask in uV and V) | seconds |
 | `test_fuzzy_fractal.m` | Fuzzy entropy and fractal dimension from ASCENT (values, warnings, NaN without ASCENT) | seconds |
+| `test_hrv_coherence.m` | Heart rhythm coherence: one window against a direct DFT, pure rhythms at 0.05-0.25 Hz at 60 and 90 bpm, invariance to amplitude, rise with the share of the rhythm, two rhythms, rhythms just outside and just inside 0.04-0.26 Hz, short recordings, gaps (left as they are or filled by clean_rr), NaN intervals, constant NN | seconds |
 | `test_features_synthetic.m` | HRV and EEG features against synthetic data with known values, and through the whole 'features' pipeline from a synthetic ECG | ~1 min |
 | `make_readme_figures.m` | Regenerates the README figures (`figures/`) from the sample data | ~15 min |
 
@@ -28,6 +29,8 @@ Most need the ds003838 recordings prepared by `prep_ds003838.m` (OpenNeuro, not 
 | `validate_ectopic_mitbih.m` | Ectopic rules on the MIT-BIH Arrhythmia Database (download from PhysioNet) |
 | `validate_ppg_polarity.m` | PPG polarity statistics on 70 PPGs of known polarity, clean and with injected artifacts |
 | `validate_subsample_rr.m` | Sub-sample beat times vs the sample grid: synthetic ECG, ds003838 ECG and PPG, MIT-BIH, resampled to 128-250 Hz |
+| `compare_coherence_variants.m` | Heart rhythm coherence: the published method against Lomb-Scargle, individualized peak bounds, 52-s windows and a 0.04-Hz lower limit (synthetic rhythms, broad bands, 1/f noise; with the ds003838 path, ECG-PPG agreement and split-half reliability) |
+| `validate_hrv_coherence.m` | Heart rhythm coherence on the ds003838 resting recordings, from the ECG and from the PPG of each recording (get_RR, clean_rr and its synthetic beats, as brainbeats_process) |
 | `check_rr_alternation.m` | RR_ALTERNATION on healthy resting recordings (no false warning) |
 | `compare_ectopic_rules.m` | Ectopic rules on real RR series with injected premature, missed and extra beats |
 | `compare_hrv_windows.m` | HRV band powers with LF and HF from the same 120-s windows |

@@ -10,8 +10,9 @@
 %
 % Inputs:
 %   qrs1    - R-peak sample indices to evaluate (e.g. from get_RR)
-%   raw_ecg - raw ECG signal (vector); non-finite samples are interpolated
-%             (pchip) before the second detector, as in GET_RR
+%   raw_ecg - raw ECG signal (vector); non-finite samples are filled before
+%             the second detector, as in GET_RR (pchip between finite
+%             samples, the nearest finite value at the ends)
 %   fs      - sampling rate (Hz)
 %
 % Outputs:
@@ -31,13 +32,17 @@ function [sqi, t_sqi] = get_sqi_ecg(qrs1,raw_ecg,fs)
 
 disp("Calculating signal quality index (SQI) for a ECG time series...")
 
-% Second, independent R-peak detector. Non-finite samples are interpolated
-% first, as GET_RR does (filtfilt stops on NaN)
+% Second, independent R-peak detector. Non-finite samples are filled first,
+% as GET_RR does (filtfilt stops on NaN): pchip between finite samples, the
+% nearest finite value before the first and after the last
 raw_ecg = double(raw_ecg(:));
 bad = ~isfinite(raw_ecg);
-if any(bad) && any(~bad)
+if sum(~bad) >= 2 && any(bad)
     t = (1:numel(raw_ecg))';
-    raw_ecg(bad) = interp1(t(~bad), raw_ecg(~bad), t(bad), 'pchip', 'extrap');
+    raw_ecg(bad) = interp1(t(~bad), raw_ecg(~bad), t(bad), 'pchip');
+    i1 = find(~bad, 1); i2 = find(~bad, 1, 'last');
+    raw_ecg(1:i1-1) = raw_ecg(i1);
+    raw_ecg(i2+1:end) = raw_ecg(i2);
 end
 qrs2 = get_rwave3(raw_ecg,fs);
 
