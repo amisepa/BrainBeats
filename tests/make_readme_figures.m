@@ -4,7 +4,8 @@ function make_readme_figures(runs)
 % Saves the BrainBeats window, then runs HEP (ECG, and PPG with the pulse
 % arrival time corrected; channels and ICs) on sample_data/sub-047_rest.set
 % (a clearer heartbeat-evoked response than the tutorial dataset) and
-% features on sample_data/dataset.set, with the plots on, and saves the
+% features on sample_data/dataset.set, and heart rhythm coherence on
+% sample_data/sub-022_ses-2_meditation.set, with the plots on, and saves the
 % figures shown in README.md into the figures folder (existing files are
 % overwritten). It also serves as the interactive check of the plotting code
 % before a release.
@@ -16,7 +17,7 @@ function make_readme_figures(runs)
 % Input:
 %   runs - any of 'gui', 'hep_ecg', 'hep_ecg_ppg' (ROI HEP from the ECG and
 %          the PPG, with and without the pulse arrival time), 'ics_ecg',
-%          'ics_ppg' (IC level), 'features' (default: all)
+%          'ics_ppg' (IC level), 'features', 'coherence' (default: all)
 %
 % Notes:
 % - Works with the desktop or under 'matlab -batch' (figures then drawn
@@ -47,7 +48,7 @@ olddir = cd(tempdir);
 restore = onCleanup(@() cd(olddir));
 
 if nargin < 1 || isempty(runs)
-    runs = {'gui' 'hep_ecg' 'hep_ecg_ppg' 'ics_ecg' 'ics_ppg' 'features'};
+    runs = {'gui' 'hep_ecg' 'hep_ecg_ppg' 'ics_ecg' 'ics_ppg' 'features' 'coherence'};
 end
 runs = cellstr(runs);
 common = {'save',false,'gong',false};
@@ -66,6 +67,8 @@ for r = 1:numel(runs)
     fprintf('\n==================== %s ====================\n', runs{r});
     if any(strcmp(runs{r}, {'hep_ecg' 'hep_ecg_ppg' 'ics_ecg' 'ics_ppg'}))
         EEG = pop_loadset('filename','sub-047_rest.set','filepath',dpath);
+    elseif strcmp(runs{r}, 'coherence')
+        EEG = pop_loadset('filename','sub-022_ses-2_meditation.set','filepath',dpath);
     else
         EEG = pop_loadset('filename','dataset.set','filepath',dpath);
     end
@@ -156,6 +159,45 @@ for r = 1:numel(runs)
                 'vis_cleaning',false,'vis_outputs',true,common{:});
             save_fig(byname('Visualization of features',1), outdir, 'features_psd.png', 'export');
             save_fig(byname('Visualization of features',2), outdir, 'features_eeg.png', 'export');
+
+        case 'coherence'
+            % The README's coherence example: each block's NN series, its
+            % respiration, and the coherence score of each 64-s window
+            t = @(type) (EEG.event(strcmp({EEG.event.type}, type)).latency - 1) / EEG.srate;
+            blocks = {'baseline' 'pre-meditation'};
+            titles = {'Rest' 'Meditation, slow breathing'};
+            fig = figure('Color','w','Name','Heart rhythm coherence','Position',[100 100 1000 620]);
+            tl = tiledlayout(fig, 3, 2, 'TileSpacing','compact', 'Padding','compact');
+            r = double(EEG.data(strcmp({EEG.chanlocs.labels}, 'RESP'), :));
+            rMed = median(r); rScale = iqr(r);      % one scale for both blocks
+            axResp = gobjects(1, 2); axScore = axResp; maxScore = 0;
+            for b = 1:2
+                B = pop_select(EEG, 'time', [t([blocks{b} '-begin']) t([blocks{b} '-end'])]);
+                H = brainbeats_process(pop_select(B,'channel',{'ECG'}), 'analysis','features', ...
+                    'heart_signal','ecg', 'heart_channels',{'ECG'}, 'eeg_features','off', ...
+                    'vis_cleaning',false, 'vis_outputs',false, common{:});
+                c = H.brainbeats.features.HRV.frequency.coherence;
+                pre = H.brainbeats.preprocessings;
+                fprintf('README: %s coherence score %.2f at %.3f Hz\n', blocks{b}, c.score, c.freq);
+                resp = double(B.data(strcmp({B.chanlocs.labels}, 'RESP'), :));
+                ax = nexttile(tl, b);
+                plot(ax, pre.NN_times, 1000*pre.NN, 'k', 'LineWidth', 1);
+                title(ax, titles{b}); ylabel(ax, 'NN interval (ms)'); xlim(ax, [0 B.xmax]); ylim(ax, [650 1150])
+                ax = nexttile(tl, 2 + b);
+                axResp(b) = ax;
+                plot(ax, B.times/1000, (resp - rMed) / rScale, 'Color', [0 .45 .74], 'LineWidth', 1);
+                ylabel(ax, 'Respiration (a.u.)'); xlim(ax, [0 B.xmax]); yticks(ax, [])
+                ax = nexttile(tl, 4 + b);
+                plot(ax, c.times, c.scores, '.-', 'Color', [.85 .33 .1], 'LineWidth', 1.5, 'MarkerSize', 10);
+                yline(ax, c.score, 'k:');
+                title(ax, sprintf('Coherence score %.2f, at %.3f Hz', c.score, c.freq), 'FontWeight', 'normal');
+                ylabel(ax, 'Coherence score'); xlabel(ax, 'Time (s)'); xlim(ax, [0 B.xmax])
+                axScore(b) = ax; maxScore = max([maxScore; c.scores(:)]);
+            end
+            linkaxes(axResp, 'y');
+            linkaxes(axScore, 'y'); ylim(axScore(1), [0 2*ceil(maxScore/2)])   % one scale for both blocks
+            set(findall(fig,'Type','axes'), 'FontSize', 11, 'Box', 'on')
+            save_fig(fig, outdir, 'coherence.png', 'export');
 
         otherwise
             warning('Unknown run ''%s'' (skipped).', runs{r})

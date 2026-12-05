@@ -27,7 +27,7 @@ BrainBeats is an EEGLAB plugin to analyze EEG together with an ECG or PPG record
 
 ## Quick tutorial
 
-The sample data in `sample_data` are 63-channel EEG with ECG and PPG at rest, eyes open, from [ds003838](https://nemar.org/dataexplorer/detail?dataset_id=ds003838): `sub-047_rest.set` (5 min, a clear heartbeat-evoked response) and `dataset.set` (4 min, with added artifacts). The figures below come from these commands (made by `tests/make_readme_figures.m`).
+The sample data in `sample_data` are 63-channel EEG with ECG and PPG at rest, eyes open, from [ds003838](https://nemar.org/dataexplorer/detail?dataset_id=ds003838): `sub-047_rest.set` (5 min, a clear heartbeat-evoked response) and `dataset.set` (4 min, with added artifacts). `sub-022_ses-2_meditation.set` holds the ECG and respiration of a meditator from [ds008836](https://openneuro.org/datasets/ds008836) (section 5). The figures below come from these commands (made by `tests/make_readme_figures.m`).
 
 ### 1. Open BrainBeats
 
@@ -130,6 +130,27 @@ EEG = brainbeats_process(pop_select(EEG,'nochannel',{'PPG'}), 'analysis','featur
 </p>
 <p align="center"><em>EEG features on the scalp: band power, individual alpha frequency, fuzzy entropy, fractal dimension and alpha asymmetry.</em></p>
 
+### 5. Heart rhythm coherence
+
+Heart rhythm coherence is high when the heart rhythm is one slow, regular wave, as with slow breathing. `sub-022_ses-2_meditation.set` holds 5 min of rest, then 5 min of meditation with slow, deep breathing, from an experienced meditator.
+
+```matlab
+EEG = pop_loadset('filename','sub-022_ses-2_meditation.set', 'filepath',sample);
+t = @(type) (EEG.event(strcmp({EEG.event.type}, type)).latency - 1) / EEG.srate;   % s
+for block = {'baseline' 'pre-meditation'}
+    B = pop_select(EEG, 'channel',{'ECG'}, 'time',[t([block{1} '-begin']) t([block{1} '-end'])]);
+    B = brainbeats_process(B, 'analysis','features', 'heart_signal','ecg', 'heart_channels',{'ECG'}, ...
+        'eeg_features','off', 'save',false);
+    c = B.brainbeats.features.HRV.frequency.coherence;
+    fprintf('%s: coherence score %.2f, at %.3f Hz\n', block{1}, c.score, c.freq);
+end
+```
+
+<p align="center" width="100%">
+  <img width="80%" alt="Heart rhythm coherence at rest and with slow breathing" src="figures/coherence.png">
+</p>
+<p align="center"><em>At rest, the heart rate follows fast, irregular breathing (coherence score 1.82). With one breath every 11 s, it becomes a regular wave at the breathing frequency (5.65, at 0.092 Hz). Bottom: the score of each 64-s window, every 5 s (logarithmic).</em></p>
+
 ### Outputs
 
 - Everything is in `EEG.brainbeats` (or `HEP.brainbeats`): parameters, heartbeats and their quality, features, HEP, HRSP, HRPC, surrogate statistics, QRS map, and values of each heartbeat before its QRS for group-level models.
@@ -139,13 +160,20 @@ EEG = brainbeats_process(pop_select(EEG,'nochannel',{'PPG'}), 'analysis','featur
 
 ## Good to know
 
-- **The heart artifact is not removed by default.** On our test data, every removal method either found nothing to remove or also removed heartbeat-locked brain activity. Check the QRS map and the heart-locked amplitudes BrainBeats prints, and compare the ECG between conditions. The removal options and the measurements are in [docs/methods.md](docs/methods.md#heart-artifact).
-- **The surrogate control tests heartbeat locking**, not a brain origin (the heart artifact is heartbeat-locked too) and not differences between conditions.
-- **HEP without 'clean_eeg'** needs EEG that is already high-pass filtered: BrainBeats stops otherwise.
-- **HRV**: occasional ectopic beats are corrected. Frequent ones or atrial fibrillation give a warning: HRV values are then unreliable.
-- **Fuzzy entropy changed in v1.7** (now from ASCENT): do not pool it with values from older versions.
-- **Heart rhythm coherence** follows HeartMath's published method, but their devices' spectral settings are not published: compare the scores within BrainBeats, not with emWave or Inner Balance scores.
-- **Brain-heart coherence** (`'analysis','coherence'`, command line only) is experimental: do not interpret it.
+**HEP, HRSP and HRPC** (`'analysis','hep'`, sections 2 and 3)
+- The heart artifact is not removed by default. On our test data, every removal method either found nothing to remove or also removed heartbeat-locked brain activity. Check the QRS map (`HEP.brainbeats.cfa`) and the heart-locked amplitudes BrainBeats prints, and compare the ECG between conditions. The removal options and the measurements are in [docs/methods.md](docs/methods.md#heart-artifact).
+- The surrogate control (`'hep_surrogates'`, `HEP.brainbeats.surrogate`) tests whether the HEP is locked to the heartbeats. It does not test a brain origin (the heart artifact is heartbeat-locked too) or a difference between conditions.
+- Without `'clean_eeg'`, the EEG must already be high-pass filtered: BrainBeats stops otherwise.
+
+**HRV features** (`'analysis','features'`, `EEG.brainbeats.features.HRV`, sections 4 and 5)
+- Occasional ectopic beats are corrected. Frequent ones (e.g. bigeminy) or atrial fibrillation give a warning: all HRV values are then unreliable.
+- Heart rhythm coherence (`HRV.frequency.coherence`) follows HeartMath's published method with a wider peak (0.0625 Hz instead of 0.030 Hz, to hold the whole peak of the spectrum computed here), and their devices' spectral settings are not published: compare the scores within BrainBeats, not with emWave or Inner Balance scores.
+
+**HRV and EEG features**
+- Fuzzy entropy (`HRV.nonlinear.FE`, `EEG.nonlinear.FE`) changed in v1.7 (now from ASCENT): do not pool it with values from older versions.
+
+**Brain-heart coherence** (`'analysis','coherence'`, command line only)
+- Experimental: do not interpret it. It is not heart rhythm coherence, which is an HRV feature.
 
 
 ## Documentation

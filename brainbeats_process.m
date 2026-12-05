@@ -308,6 +308,10 @@ if ~strcmpi(params.heart_signal,'off')
         % clean; clean_rr can distort intervals that were already cleaned).
         fprintf('Using pre-detected beat latencies (%g beats provided).\n', length(params.beat_latencies));
         beat_sec = params.beat_latencies(:)';
+        if any(~isfinite(beat_sec))
+            warning('%d beat latencies are not finite and were left out.', sum(~isfinite(beat_sec)))
+            beat_sec = beat_sec(isfinite(beat_sec));
+        end
         Rpeaks = round(beat_sec * EEG.srate) + 1;   % EEGLAB sample 1 is t = 0
         Rpeaks(Rpeaks < 1) = [];
         Rpeaks(Rpeaks > EEG.pnts) = [];

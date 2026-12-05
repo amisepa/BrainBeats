@@ -19,7 +19,7 @@ results and the date they were obtained). Run them from this folder, with EEGLAB
 | `test_fuzzy_fractal.m` | Fuzzy entropy and fractal dimension from ASCENT (values, warnings, NaN without ASCENT) | seconds |
 | `test_hrv_coherence.m` | Heart rhythm coherence: one window against a direct DFT, pure rhythms at 0.05-0.25 Hz at 60 and 90 bpm, invariance to amplitude, rise with the share of the rhythm, two rhythms, rhythms just outside and just inside 0.04-0.26 Hz, short recordings, gaps (left as they are or filled by clean_rr), NaN intervals, constant NN | seconds |
 | `test_features_synthetic.m` | HRV and EEG features against synthetic data with known values, and through the whole 'features' pipeline from a synthetic ECG | ~1 min |
-| `make_readme_figures.m` | Regenerates the README figures (`figures/`) from the sample data | ~15 min |
+| `make_readme_figures.m` | Regenerates the README figures (`figures/`) from the sample data (`'coherence'`: the heart rhythm coherence figure, ~30 s) | ~15 min |
 
 ## Validation (numbers quoted in the README and in function help)
 Most need the ds003838 recordings prepared by `prep_ds003838.m` (OpenNeuro, not in the repo).
@@ -29,8 +29,9 @@ Most need the ds003838 recordings prepared by `prep_ds003838.m` (OpenNeuro, not 
 | `validate_ectopic_mitbih.m` | Ectopic rules on the MIT-BIH Arrhythmia Database (download from PhysioNet) |
 | `validate_ppg_polarity.m` | PPG polarity statistics on 70 PPGs of known polarity, clean and with injected artifacts |
 | `validate_subsample_rr.m` | Sub-sample beat times vs the sample grid: synthetic ECG, ds003838 ECG and PPG, MIT-BIH, resampled to 128-250 Hz |
-| `compare_coherence_variants.m` | Heart rhythm coherence: the published method against Lomb-Scargle, individualized peak bounds, 52-s windows and a 0.04-Hz lower limit (synthetic rhythms, broad bands, 1/f noise; with the ds003838 path, ECG-PPG agreement and split-half reliability) |
+| `compare_coherence_variants.m` | Heart rhythm coherence: get_hrv_coherence against HeartMath's 0.030-Hz peak integral, the wide integral without its 0.04-Hz floor, Lomb-Scargle, individualized peak bounds, 52-s windows and a 0.04-Hz lower limit of the total power (synthetic rhythms, broad bands, 1/f noise; with the ds003838 path, ECG-PPG agreement and split-half reliability) |
 | `validate_hrv_coherence.m` | Heart rhythm coherence on the ds003838 resting recordings, from the ECG and from the PPG of each recording (get_RR, clean_rr and its synthetic beats, as brainbeats_process) |
+| `validate_coherence_breathing.m` | Positive control for heart rhythm coherence on OpenNeuro ds008836 (meditators, ECG and respiration): the coherence frequency against the breathing frequency of each window, the score against the breathing rate, each task block against the resting baseline, and the peak integral (0.0625 Hz with its 0.04-Hz floor, 0.030 Hz, no floor) against how regular the breathing is (~1 h) |
 | `check_rr_alternation.m` | RR_ALTERNATION on healthy resting recordings (no false warning) |
 | `compare_ectopic_rules.m` | Ectopic rules on real RR series with injected premature, missed and extra beats |
 | `compare_hrv_windows.m` | HRV band powers with LF and HF from the same 120-s windows |
@@ -51,4 +52,6 @@ from the Muse beats vs BrainBeats PPG detection; figures in `figures/`).
 
 ## Helpers
 `highpass_eeg.m` (high-passed copy of a test dataset), `prep_ds003838.m` (the ds003838
-recordings used above), `prep_sampledata.m` (how `sample_data/dataset.set` was built).
+recordings used above), `prep_sampledata.m` (how `sample_data/dataset.set` was built),
+`prep_sample_coherence.m` (how `sample_data/sub-022_ses-2_meditation.set` was built from
+ds008836).

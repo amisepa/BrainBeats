@@ -5,10 +5,13 @@ function test_hrv_coherence
 % 1. The spectrum of one window against a direct DFT (no FFT, no padding
 %    trick), and the score and ratio computed from it by hand.
 % 2. A pure sinusoidal heart rhythm (60-90 bpm) at 0.05-0.25 Hz: the peak
-%    frequency, and a score that depends neither on the frequency nor on
-%    the heart rate.
+%    frequency, a score that does not depend on the heart rate, and is high
+%    at every frequency (above 8: with almost all of its power in the
+%    0.0625-Hz integral, it is set by the little left outside). With 5 ms
+%    of beat-to-beat noise, a 50-ms rhythm scores the same from 0.08 to
+%    0.25 Hz, and less at 0.05 Hz, whose integral stops at 0.04 Hz.
 % 3. Invariance to the amplitude of the rhythm (exact). With noise added to
-%    each beat, 90 bpm scores ~0.5 higher than 60 bpm: the same noise per
+%    each beat, 90 bpm scores ~0.7 higher than 60 bpm: the same noise per
 %    beat spreads over 0-0.75 Hz instead of 0-0.5 Hz, less of it below
 %    0.4 Hz.
 % 4. The score rises with the share of the rhythm in the HRV (sinusoid plus
@@ -16,7 +19,8 @@ function test_hrv_coherence
 %    stands out.
 % 5. Two rhythms of equal amplitude (0.1 and 0.25 Hz) score lower than one;
 %    a rhythm just outside 0.04-0.26 Hz (0.02-0.035, 0.265-0.3 Hz) is not a
-%    coherence peak, one just inside (0.045, 0.26 Hz) is.
+%    coherence peak (scores below beat-to-beat noise alone), one just inside
+%    (0.045, 0.26 Hz) is.
 % 6. Recordings shorter than 64 s give NaN; a gap in the NN series leaves
 %    out the windows it covers (more than 15%), whether left as it is or
 %    filled by clean_rr (with its synthetic flags); a non-finite interval is
@@ -50,9 +54,10 @@ r = f >= .04 & f <= .26 + 1e-9;
 isMax = [false; P(2:end-1) > P(1:end-2) & P(2:end-1) >= P(3:end); false];   % local maxima
 [~, k] = max(P .* (r' & isMax));
 fPk = f(k);
-pk = sum(P(abs(f - fPk) <= .015 + 1e-9));
-lo = sum(P(f >= .0033 & f < fPk - .015 - 1e-9));
-hi = sum(P(f > fPk + .015 + 1e-9 & f <= .4 + 1e-9));
+isPk = abs(f - fPk) <= .03125 + 1e-9 & f >= .04 - 1e-9;   % 0.0625 Hz, not below 0.04 Hz
+pk = sum(P(isPk));
+lo = sum(P(f >= .0033 & f < fPk & ~isPk));
+hi = sum(P(f > fPk & ~isPk & f <= .4 + 1e-9));
 cs = log(pk/lo * pk/hi + 1);
 assert(abs(coh.scores(iWin) - cs) < 1e-9 && abs(coh.ratios(iWin) - pk/(lo+hi)) < 1e-9 ...
     && coh.freqs(iWin) == fPk, 'window %d differs from the direct computation', iWin)
@@ -72,11 +77,25 @@ for iF = 1:numel(f0)
         F(iF,iH) = max(abs(coh.freqs - f0(iF)));
     end
 end
-assert(all(S(:) > 5.55 & S(:) < 5.8), 'pure sinusoid: scores %s', mat2str(S,3))
-assert(max(abs(S(:,1) - S(:,2))) < 0.05, 'pure sinusoid: 60 vs 90 bpm %s', mat2str(S,3))
+assert(all(S(:) > 8), 'pure sinusoid: scores %s', mat2str(S,3))
+assert(max(abs(S(:,1) - S(:,2))) < 0.4, 'pure sinusoid: 60 vs 90 bpm %s', mat2str(S,3))
 assert(all(F(:) < 0.002), 'pure sinusoid: peak frequency off by up to %.4f Hz', max(F(:)))
-fprintf('Coherence OK: pure sinusoid 0.05-0.25 Hz at 60 and 90 bpm scores %.2f-%.2f (60 vs 90 bpm within %.3f), peak frequency within %.4f Hz\n', ...
+fprintf('Coherence OK: pure sinusoid 0.05-0.25 Hz at 60 and 90 bpm scores %.2f-%.2f (60 vs 90 bpm within %.2f), peak frequency within %.4f Hz\n', ...
     min(S(:)), max(S(:)), max(abs(S(:,1) - S(:,2))), max(F(:)))
+% 50 ms over 5 ms of beat-to-beat noise
+f1 = [0.05 0.08 0.1 0.15 0.2 0.25];
+S1 = zeros(size(f1));
+for iF = 1:numel(f1)
+    s = zeros(20,1);
+    for iRep = 1:20
+        rng(500 + iRep)
+        [NN, t] = nn_series(70, 300, [f1(iF) 0.05], 0.005);
+        coh = get_hrv_coherence(NN, t); s(iRep) = coh.score;
+    end
+    S1(iF) = mean(s);
+end
+assert(max(S1(2:end)) - min(S1(2:end)) < 0.5 && S1(1) < min(S1(2:end)) - 2, '50 ms over 5 ms of noise: %s', mat2str(S1,3))
+fprintf('Coherence OK: 50 ms over 5 ms of noise scores %.2f-%.2f from 0.08 to 0.25 Hz, %.2f at 0.05 Hz\n', min(S1(2:end)), max(S1(2:end)), S1(1))
 
 %% 3. Invariance to the amplitude and the heart rate
 rng(2)
@@ -127,10 +146,11 @@ end
 for iF = 1:numel(fIn)
     rng(3); [NN, t] = nn_series(70, 300, [fIn(iF) 0.04], 0.005); c = get_hrv_coherence(NN, t); sIn(iF) = c.score;
 end
-assert(all(sOut < 0.5), 'rhythms outside the range: %s', mat2str(sOut,3))
-assert(all(sIn > one.score - 0.5), 'rhythms inside the range: %s', mat2str(sIn,3))
-fprintf('Coherence OK: one rhythm %.2f, two rhythms %.2f; outside 0.04-0.26 Hz at most %.2f, at 0.045 and 0.26 Hz %.2f-%.2f\n', ...
-    one.score, two.score, max(sOut), min(sIn), max(sIn))
+rng(3); [NN, t] = nn_series(70, 300, [0.1 0], 0.02); noise = get_hrv_coherence(NN, t);
+assert(all(sOut < noise.score), 'rhythms outside the range: %s (noise alone %.2f)', mat2str(sOut,3), noise.score)
+assert(sIn(1) > 4 && sIn(2) > one.score - 0.5, 'rhythms inside the range: %s', mat2str(sIn,3))
+fprintf('Coherence OK: one rhythm %.2f, two rhythms %.2f; outside 0.04-0.26 Hz at most %.2f (noise alone %.2f), at 0.045 and 0.26 Hz %.2f and %.2f\n', ...
+    one.score, two.score, max(sOut), noise.score, sIn(1), sIn(2))
 
 %% 6. Short recordings and gaps
 [NN, t] = nn_series(70, 60, [0.1 0.04], 0);

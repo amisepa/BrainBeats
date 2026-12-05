@@ -1,14 +1,18 @@
 function compare_coherence_variants(dataPath)
-% COMPARE_COHERENCE_VARIANTS - Heart rhythm coherence: the published method
-% (GET_HRV_COHERENCE) against other choices, one at a time and together:
+% COMPARE_COHERENCE_VARIANTS - Heart rhythm coherence: GET_HRV_COHERENCE
+% against other choices, one at a time and together:
 %   A  as GET_HRV_COHERENCE: NN resampled at 2 Hz, detrend, Hann, FFT; peak
-%      +/- 0.015 Hz; 64-s windows; peak compared with 0.0033-0.4 Hz
-%   B  Lomb-Scargle on the NN of each window (no resampling, no taper)
+%      integral +/- 0.03125 Hz (the Hann main lobe of a 64-s window), not
+%      below 0.04 Hz; 64-s windows; peak compared with 0.0033-0.4 Hz
+%   B  Lomb-Scargle on the NN of each window (no resampling, no taper; peak
+%      +/- 0.015 Hz, the main lobe without a taper)
 %   C  peak bounds individualized: from the peak down to 20% of its power
-%      (else the second derivative), instead of a fixed 0.030 Hz
+%      (else the second derivative), instead of fixed ones
 %   D  52-s windows
 %   E  peak compared with 0.04-0.4 Hz only
 %   F  B + C + D + E together (an earlier implementation by the author)
+%   G  HeartMath's peak integral, +/- 0.015 Hz (BrainBeats until 2026-12-04)
+%   H  A with the peak integral allowed below 0.04 Hz
 % for the coherence score (HeartMath 2025) and the classic ratio. Their
 % scales differ, so the measures are rank-based:
 %   - pure rhythms at 0.05-0.25 Hz: spread of the score across frequencies
@@ -31,7 +35,8 @@ function compare_coherence_variants(dataPath)
 %   compare_coherence_variants              % synthetic only (~5 min)
 %   compare_coherence_variants(dataPath)    % + ds003838 (sub-XXX/ecg/sub-XXX_task-rest_ecg.set)
 %
-% Results on 2026-12-04 (score; classic ratio):
+% Results on 2026-12-04 before the wider peak integral (A then +/- 0.015 Hz, as G now;
+% score; classic ratio):
 %   spread over frequency: A 1%; 3%, B 3%; 5%, C 35%; 123%, D 3%; 7%,
 %   E 587%; 146%, F 586%; 82%. 10-ms rhythm AUC: A 0.87; 0.97, B 0.93;
 %   0.98, C 0.84; 0.86, D 0.86; 0.95, E 0.17; 0.98, F 0.16; 0.96. Sinusoid
@@ -43,10 +48,26 @@ function compare_coherence_variants(dataPath)
 % So: Lomb-Scargle and 52-s windows change little. Individualized bounds
 % make the score depend on the rhythm's frequency and tell a sinusoid from a
 % broad band less well (they adapt to the width of the peak, which the
-% fixed 0.030 Hz is there to measure). Without the power below 0.04 Hz, a
+% fixed integral is there to measure). Without the power below 0.04 Hz, a
 % window of noise whose highest point falls near 0.04 Hz has almost
 % nothing below its peak, and the 2025 score explodes: it then falls as
 % the rhythm grows.
+% Results on 2026-12-04 with the wider peak integral of A, D, E, H (score;
+% classic ratio): spread over frequency A 40%; 180%, D 39%; 173%, E 182%;
+% 147%, G 1%; 3%, H 15%; 151%. 10-ms rhythm AUC: A 0.90; 0.95, D 0.90;
+% 0.95, E 0.18; 0.96, G 0.87; 0.97, H 0.66; 0.92. Sinusoid vs 0.04-Hz band
+% AUC: A 0.95; 0.88, D 1.00; 0.96, E 0.92; 0.90, G 1.00; 1.00, H 0.95;
+% 0.88. 1/f noise scores below beat noise alone with A, D, G (score), as a
+% 0.7-ms rhythm with H. ds003838 ECG vs PPG rho: A 0.99; 0.97, G 0.99;
+% 0.99, H 0.99; 0.97; split-half: A 0.70; 0.65, D 0.67; 0.63, G 0.65;
+% 0.62, H 0.65; 0.63.
+% So the wider integral detects a weak rhythm better than HeartMath's
+% 0.030 Hz (AUC 0.90 vs 0.87) and is more reliable across the two halves of
+% a recording (0.70 vs 0.65); it tells a sinusoid from a 0.04-Hz-wide band
+% less well (0.95 vs 1.00: a narrow band counts as a peak), and a rhythm
+% without any noise scores higher at higher frequencies (the score is then
+% set by the little power left outside the integral). Allowed below
+% 0.04 Hz (H), it detects a weak rhythm much less well (0.66).
 %
 % Copyright (C) - Cedric Cannard, 2026
 
@@ -58,10 +79,12 @@ addpath(bbroot, fullfile(bbroot,'functions'));
 w = warning('off', 'all');
 cleanup = onCleanup(@() warning(w));
 
-V = struct('name', {'A published', 'B Lomb-Scargle', 'C individualized bounds', ...
-                    'D 52-s windows', 'E total 0.04-0.4', 'F B+C+D+E'}, ...
-    'spec', {'hann','ls','hann','hann','hann','ls'}, 'bounds', {'fixed','fixed','indiv','fixed','fixed','indiv'}, ...
-    'win', {64,64,64,52,64,52}, 'total', {[.0033 .4],[.0033 .4],[.0033 .4],[.0033 .4],[.04 .4],[.04 .4]});
+V = struct('name', {'A get_hrv_coherence', 'B Lomb-Scargle', 'C individualized bounds', ...
+                    'D 52-s windows', 'E total 0.04-0.4', 'F B+C+D+E', 'G HeartMath 0.030 Hz', 'H A, below 0.04 Hz'}, ...
+    'spec', {'hann','ls','hann','hann','hann','ls','hann','hann'}, ...
+    'bounds', {'fixed','fixed','indiv','fixed','fixed','indiv','fixed','fixed'}, ...
+    'width', {.0625,.030,NaN,.0625,.0625,NaN,.030,.0625}, 'floor', {.04,0,NaN,.04,.04,NaN,0,0}, ...
+    'win', {64,64,64,52,64,52,64,64}, 'total', {[.0033 .4],[.0033 .4],[.0033 .4],[.0033 .4],[.04 .4],[.04 .4],[.0033 .4],[.0033 .4]});
 nV = numel(V); nRep = 20;
 sess = @(x) mean(x, 'omitnan');
 
@@ -197,7 +220,7 @@ for i = 1:nW
     if isempty(loc), cs(i) = 0; cr(i) = 0; continue; end
     [~, j] = max(p(loc)); ip = loc(j); k = find(r == ip);
     if strcmp(o.bounds, 'fixed')
-        lo = f(ip) - .015; hi = f(ip) + .015;
+        lo = max(f(ip) - o.width/2, o.floor); hi = f(ip) + o.width/2;
     else
         [lo, hi] = bounds_indiv(f(r), p(r), k);
     end

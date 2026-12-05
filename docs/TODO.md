@@ -89,11 +89,14 @@ headers of the test and validation scripts.
   pulse onset on a less smoothed signal (e.g. maximum of the second derivative).
 - Validation beyond the sample data: other ds003838 subjects, an annotated ECG/PPG benchmark,
   an HRV cross-check, and a table of outputs changed since v1.4.
+- Rest vs task check on PhysioNet eegmat ("EEG During Mental Arithmetic Tasks", Zyma et al.
+  2019; 36 subjects, 19-ch EEG + 1-lead ECG at 500 Hz, rest and arithmetic): HRV, HEP and the
+  v1.8 coupling on a contrast with a known heart-rate change. Used by Saibene et al. 2026
+  (Front Netw Physiol, doi:10.3389/fnetp.2026.1930070) for PCMI brain-heart directionality;
+  PCMI itself not adopted (no surrogates, no code; the MVAR DTF/PDC already gives direction).
 - 'individualized' EEG bands: only alpha is individualized.
 - EEG aperiodic activity: exponent and offset, and the spectrum and band power with the
   aperiodic component removed, as in ASCENT (specparam; offer to install it when missing).
-- Heart rhythm coherence: no recording with a known coherent rhythm (paced slow breathing,
-  heart-focused meditation) has been scored yet; only synthetic rhythms and resting data.
 
 ## Robustness
 - IBIs are computed after synthetic beats are dropped: compute them before.
@@ -122,11 +125,20 @@ headers of the test and validation scripts.
   rhythm at 0.27 Hz scored 6.7, above an in-range one). Windows mostly filled by clean_rr's
   synthetic beats are left out (clean_rr fills every gap, so the coverage rule alone never
   triggered).
-- 2026-12-03: heart rhythm coherence follows HeartMath's published method (fixed 0.030-Hz peak
-  integral, power below and above it from 0.0033 Hz). Individualized peak bounds made the score
+- 2026-12-03: heart rhythm coherence follows HeartMath's published method (a peak integral of
+  fixed width, 0.030 Hz then, widened on 2026-12-04 below; power below and above it from
+  0.0033 Hz). Individualized peak bounds made the score
   depend on the rhythm's frequency and separate a sinusoid from a broad band less well; a
   0.04-Hz lower limit made the 2025 score explode on noise and fall as a rhythm grew;
   Lomb-Scargle and 52-s windows changed little (`tests/compare_coherence_variants.m`).
+- 2026-12-04 (author's call): the coherence peak integral is 0.0625 Hz (the main lobe of the
+  Hann-tapered 64-s window), never below 0.04 Hz, not HeartMath's 0.030 Hz, which kept 89% of a
+  pure rhythm and capped it at 5.7 (sinusoidal-looking rhythms scored 3-4). On ds008836 it
+  follows breathing regularity as the 0.030 Hz did (-0.39 both; within blocks -0.24 vs -0.29)
+  and separates pre-meditation from rest as well (dz 0.77 vs 0.75); without the 0.04-Hz floor,
+  slow drifts scored high (23% of the top windows peaked below 0.06 Hz, 4% with it). Costs: a
+  0.04-Hz-wide band scores closer to a sinusoid; rhythms at 0.04-0.06 Hz score lower
+  (`tests/validate_coherence_breathing.m`, `tests/compare_coherence_variants.m`).
 - 2026-11-02: heart artifact not removed by default; ICA, CARACAS, ECG correlation, ECG
   regression and SSP are options to compare (each removed part of a synthetic response).
 - 2026-11-02: no silent PPG pulse-arrival-time correction without an ECG (the EEG estimate was

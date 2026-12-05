@@ -193,10 +193,12 @@ end
 
 function EEG = rr_feat(L)
 % HRV from beat latencies must match the ECG path when the beats are the same
+% (a non-finite latency is left out)
 E = bbp(pop_select(L(),'channel',{'ECG'}),'analysis','features','eeg','off', ...
     'heart_signal','ECG','heart_channels',{'ECG'},'save',0);
 NN = E.brainbeats.preprocessings.NN(:);
 beats = [0; cumsum(NN)] + E.brainbeats.preprocessings.NN_times(1) - NN(1);
+beats = [beats; NaN];
 EEG = bbp(pop_select(L(),'nochannel',{'ECG' 'PPG'}),'analysis','features','heart_signal','rr', ...
     'beat_latencies',beats,'eeg','off','save',0);
 a = EEG.brainbeats.features.HRV.time.RMSSD;  b = E.brainbeats.features.HRV.time.RMSSD;

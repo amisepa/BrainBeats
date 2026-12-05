@@ -44,6 +44,7 @@ dpath = fullfile(tempdir,'brainbeats_test_data');
 if ~exist(dpath,'dir'), mkdir(dpath); end
 copyfile(fullfile(bbroot,'sample_data','dataset.set'), dpath);
 copyfile(fullfile(bbroot,'sample_data','sub-047_rest.set'), dpath);
+copyfile(fullfile(bbroot,'sample_data','sub-022_ses-2_meditation.set'), dpath);
 
 % Sections of the tutorial that call brainbeats_process, reading the data
 % from the scratch copy
@@ -116,10 +117,18 @@ end
 
 % -------------------------------------------------------------------------
 function runsection(code, dpath) %#ok<INUSD>
-% Run one section in its own workspace (dpath is used by the code)
+% Run one section in its own workspace (dpath is used by the code); some
+% dataset of the workspace must hold BrainBeats output (the README's last
+% section keeps it in B)
 EEG = [];
 eval(code);
-assert(isfield(EEG,'brainbeats'), 'No BrainBeats output')
+rcl_vars = whos;
+rcl_out = false;
+for rcl_k = 1:numel(rcl_vars)
+    rcl_x = eval(rcl_vars(rcl_k).name);
+    rcl_out = rcl_out || (isstruct(rcl_x) && isfield(rcl_x,'brainbeats'));
+end
+assert(rcl_out, 'No BrainBeats output')
 end
 
 function restore(stubs)

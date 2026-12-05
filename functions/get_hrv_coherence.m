@@ -7,23 +7,29 @@
 %
 % As specified by HeartMath (McCraty et al., 2009; Balaji et al., 2025):
 %   - 64-s windows updated every 5 s;
-%   - the coherence peak is the highest peak between 0.04 and 0.26 Hz; its
-%     power is the integral over the 0.030 Hz centered on it;
+%   - the coherence peak is the highest peak between 0.04 and 0.26 Hz;
 %   - coherence score CS = ln(CR + 1), with CR = (peak power / power below
 %     the peak) * (peak power / power above it) (Balaji et al., 2025);
 %   - coherence ratio = peak power / (total power - peak power) (McCraty et
 %     al., 2009, after Childre & Martin, 1999).
+% Changed: the peak power is the integral over 0.0625 Hz centered on the
+% peak, never below 0.04 Hz; HeartMath integrates 0.030 Hz. With the Hann
+% taper used here, a 64-s window spreads a pure rhythm over 0.0625 Hz (the
+% main lobe, +/- 2/64 Hz; 0.030 Hz is the main lobe without a taper). The
+% 0.030 Hz kept 89% of it, counted the rest as power below and above the
+% peak, and capped a pure rhythm at 5.7. Below 0.04 Hz the power always
+% counts as below the peak: otherwise slow drifts scored as coherence in
+% windows whose peak is near 0.04-0.06 Hz. See Notes for what this changes.
 % Not specified, chosen here:
 %   - spectrum: the NN series resampled at 2 Hz (linear interpolation), each
 %     window linearly detrended and Hann-tapered (as in Balaji et al.'s
-%     offline analysis), zero-padded to 1024 points (steps of 0.00195 Hz).
-%     Without the padding, one 1/64-Hz bin falls in the 0.030-Hz integral and
-%     a pure rhythm scores 2.8-3.2 depending on its frequency;
+%     offline analysis), zero-padded to 1024 points (steps of 0.00195 Hz,
+%     so that the integral is centered on the peak);
 %   - a peak is a local maximum of the spectrum: a window without one between
 %     0.04 and 0.26 Hz scores 0 (a rhythm just outside the range would
 %     otherwise score high from its flank);
 %   - total power over 0.0033-0.4 Hz (VLF to HF); below and above the peak
-%     within it, the peak's 0.030 Hz excluded;
+%     within it, the peak's integral excluded;
 %   - session values: mean score and ratio over the windows (HeartMath's
 %     session average); coherence frequency: median of the windows' peak
 %     frequencies (Balaji et al. reported the mode).
@@ -51,13 +57,19 @@
 %
 % Notes:
 %   HeartMath's devices (emWave, Inner Balance) may compute the spectrum
-%   differently, so the scores are not identical to theirs: compare scores
-%   within BrainBeats. Here (tests/test_hrv_coherence.m, 70 bpm), a pure
-%   sinusoidal rhythm between 0.05 and 0.25 Hz scores 5.6-5.7 whatever its
-%   amplitude and the heart rate (a rhythm at exactly 0.04 Hz peaks at
-%   0.039 Hz, outside the range); beat-to-beat white noise of 20 ms about
-%   0.4; a 0.1-Hz rhythm of 20 ms over that noise about 1.8, of 40 ms about
-%   3.5. HeartMath reports scores from 0 to about 8.
+%   differently, and their peak integral is narrower, so the scores are not
+%   theirs: compare scores within BrainBeats. Here (tests/test_hrv_coherence.m,
+%   70 bpm), beat-to-beat white noise of 20 ms scores about 0.8; a 0.1-Hz
+%   rhythm of 20 ms over that noise about 2.6, of 40 ms 5.0, of 80 ms 7.5;
+%   a 50-ms rhythm over 5 ms of noise 10.3-10.5 at any frequency from 0.08
+%   to 0.25 Hz, 6.4 at 0.05 Hz (its integral stops at 0.04 Hz). The score
+%   does not depend on the amplitude; it is ~0.7 higher at 90 than at
+%   60 bpm with the same noise per beat. A rhythm without any noise scores
+%   above 8 (9.7-15.8 from 0.05 to 0.25 Hz), set by the little power left
+%   outside the integral, and one just outside 0.04-0.26 Hz can then score
+%   high from the taper's side lobes (8-10 at 0.03-0.035 Hz); with 5 ms of
+%   beat-to-beat noise, those score below the noise alone. HeartMath
+%   reports scores from 0 to about 8.
 %   Windows are left out (NaN) when real NN intervals cover less than 85% of
 %   them: a gap the RR cleaning filled with synthetic beats (an interval is
 %   synthetic when inserted, and so is the last part of the gap it split),
@@ -81,14 +93,14 @@ fs = 2;                 % resampling rate (Hz)
 winLen = 64;            % window length (s)
 step = 5;               % window step (s)
 peakRange = [.04 .26];  % range of the coherence peak (Hz)
-peakWidth = .030;       % width of the peak integral (Hz)
+peakWidth = .0625;      % width of the peak integral (Hz): the main lobe of the Hann-tapered 64-s window
 totalRange = [.0033 .4];% spectrum the peak is compared with (Hz)
 nfft = 1024;            % zero-padded FFT length (steps of 0.00195 Hz at 2 Hz)
 minCover = .85;         % least fraction of a window covered by real NN intervals
 minSD = 1e-6;           % windows with less variability (s) are constant
 
 coh.method = struct('resampling_Hz', fs, 'window_s', winLen, 'step_s', step, ...
-    'peak_range_Hz', peakRange, 'peak_width_Hz', peakWidth, ...
+    'peak_range_Hz', peakRange, 'peak_width_Hz', peakWidth, 'peak_integral_min_Hz', peakRange(1), ...
     'total_range_Hz', totalRange, 'taper', 'hann', 'detrend', 'linear', 'nfft', nfft, ...
     'min_coverage', minCover);
 [coh.score, coh.ratio, coh.freq] = deal(NaN);
@@ -151,11 +163,11 @@ Pm(~(isMax & inRange)) = -Inf;
 noPeak = isinf(pkMax);
 fPk = f(iPk)';
 
-% Its integral, and the power below and above it
+% Its integral (never below 0.04 Hz), and the power below and above it
 inTotal = f >= totalRange(1) - tol & f <= totalRange(2) + tol;
-isPeak = abs(f - fPk) <= peakWidth/2 + tol;
-isBelow = inTotal & f < fPk - peakWidth/2 - tol;
-isAbove = inTotal & f > fPk + peakWidth/2 + tol;
+isPeak = abs(f - fPk) <= peakWidth/2 + tol & f >= peakRange(1) - tol;
+isBelow = inTotal & ~isPeak & f < fPk;
+isAbove = inTotal & ~isPeak & f > fPk;
 pk = sum(P .* isPeak, 2);
 below = sum(P .* isBelow, 2);
 above = sum(P .* isAbove, 2);

@@ -21,11 +21,13 @@ function R = validate_hrv_coherence(dataPath)
 %   R - table, one row per recording: subject, ECG and PPG coherence score,
 %       ratio, frequency, number of beats and mean SQI
 %
-% Values on 2026-12-04 (64 recordings): ECG scores median 0.64 (IQR
-% 0.41-1.02, range 0.09-2.66), coherence frequency median 0.108 Hz; ECG vs
-% PPG (63 recordings) r = 0.99, median absolute difference 0.03, at most
-% 0.15 apart except one PPG with 18 beats detected (0.64 vs 0.07); one PPG
-% of poor quality (SQI 0.60) had every window left out (synthetic beats).
+% Values on 2026-12-04 with the 0.0625-Hz peak integral (64 recordings):
+% ECG scores median 1.24 (IQR 0.77-2.01, range 0.25-4.35), coherence
+% frequency median 0.108 Hz; ECG vs PPG (63 recordings) r = 0.99, median
+% absolute difference 0.05, at most 0.34 apart except one PPG with 18 beats
+% detected (1.26 vs 0.27); one PPG of poor quality (SQI 0.60) had every
+% window left out (synthetic beats). With the 0.030-Hz integral: median
+% 0.64 (IQR 0.41-1.02), ECG vs PPG r = 0.99.
 %
 % Copyright (C) - Cedric Cannard, 2026
 
