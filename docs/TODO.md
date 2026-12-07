@@ -101,6 +101,10 @@ headers of the test and validation scripts.
 ## Robustness
 - IBIs are computed after synthetic beats are dropped: compute them before.
 - 'rr' mode cannot take a PAT: accept a numeric 'ppg_transit'.
+- clean_rr: with a MAD of 0 (more than half the intervals equal: a paced rhythm, beat times
+  quantized at 10 ms or coarser with little variability), min RR = the median and every
+  shorter interval is removed; same for the amplitudes. The Python streaming cleaner floors
+  the MADs at 5 ms and 1% of the median amplitude; measure before choosing a floor here.
 - Nonlinear EEG features are O(N^2) on whole recordings and on by default (ASCENT's fuzzy
   entropy is twice as fast as v1.6's, still O(N^2)): use 30-60 s windows.
 - get_sqi_ppg (from Li & Clifford's code, kept as is): the first template beat starts at the
@@ -108,16 +112,20 @@ headers of the test and validation scripts.
   beat; draw_dtw's de-duplication skips the last pair; SQI2's comment says linear resampling,
   the code uses a spline. Check against the paper before changing (it changes the SQI).
 
-## Python port (branch python-port)
-- Heart and HRV side ported (python-port, 2026-12-04): get_RR (ECG, PPG), clean_rr,
-  rr_alternation, SQI (ECG, PPG), rpeak_qa, the heart block of brainbeats_process, HRV v1.7
-  and heart rhythm coherence; identical to MATLAB on the sample data, 64 ds003838 ECG + PPG
-  recordings and 48 MIT-BIH records (python/tests/test_*_parity.py). Open items of the port:
-  docs/TODO.md on that branch.
-- Still to carry over: half-open EEG bands, asymmetry sign, qEEG paf, no 'mode', median and
-  SEF90 from the bin edges, bad-epoch metric, relative thresholds, surrogate exclusions, max
-  statistic default, 'keep_heart' channel filtered like the EEG, cleaning plots in 'a.u.',
-  HEP v1.7.
+## Python port (pip package: github.com/amisepa/brainbeats-python, clone in ../brainbeats-python)
+- v1.7 is ported (2026-12-04): the heart and HRV side, heart rhythm coherence, the EEG
+  features and the HEP, identical to MATLAB on the parity references (heart and HRV: sample
+  data, 64 ds003838 ECG + PPG recordings, 48 MIT-BIH records; EEG and HEP: the sample
+  recordings). Not checked against MATLAB: run_hep's
+  EEG cleaning (different ICA), the heart-field regression and the EEG estimate of the pulse
+  arrival time; the figures are not ported. On GitHub (public) since 2026-12-07; open
+  items and the alpha release (CI, PyPI): docs/TODO.md in brainbeats-python.
+- Python only, not in the plugin: a real-time path for an ECG or R-R intervals
+  (`brainbeats.stream`, 2026-12-07: beats, NN intervals and heart rhythm coherence, 0.4 s
+  after each R peak), checked against the batch functions, not yet on devices.
+- Branch python-port (`python/`): superseded by brainbeats-python, nothing there is newer;
+  delete it (on GitHub too). Its MATLAB exporters
+  (`python/tests/matlab/export_*_reference.m`) still default to a fixed local path.
 
 ## Decisions (with the reason, so they are not reopened)
 - 2026-12-04: the coherence peak is the highest local maximum between 0.04 and 0.26 Hz, not the

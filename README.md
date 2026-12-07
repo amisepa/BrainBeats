@@ -23,6 +23,7 @@ BrainBeats is an EEGLAB plugin to analyze EEG together with an ECG or PPG record
 - [EEGLAB](https://github.com/sccn/eeglab) with its default plugins (clean_rawdata, ICLabel, firfilt). PICARD, REST and GEDAI are installed when an option needs them; [ASCENT](https://github.com/amisepa/Ascent) 2.1 or later computes fuzzy entropy and fractal dimension.
 - BrainBeats: in EEGLAB, File > Manage extensions, search for BrainBeats, install. Or clone this repository into `eeglab/plugins`.
 - Your data: one continuous EEGLAB dataset with the EEG and the heart channel(s), sampled at 1024 Hz at most (512 Hz is enough).
+- Python: [brainbeats-python](https://github.com/amisepa/brainbeats-python) (alpha) is a pip package of the heart and HRV side, heart rhythm coherence, the EEG features and the HEP, with the same results as this plugin, and a real-time path for an ECG or R-R intervals.
 
 
 ## Quick tutorial
