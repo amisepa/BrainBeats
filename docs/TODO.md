@@ -123,9 +123,6 @@ headers of the test and validation scripts.
 - Python only, not in the plugin: a real-time path for an ECG or R-R intervals
   (`brainbeats.stream`, 2026-12-07: beats, NN intervals and heart rhythm coherence, 0.4 s
   after each R peak), checked against the batch functions, not yet on devices.
-- Branch python-port (`python/`): superseded by brainbeats-python, nothing there is newer;
-  delete it (on GitHub too). Its MATLAB exporters
-  (`python/tests/matlab/export_*_reference.m`) still default to a fixed local path.
 
 ## Decisions (with the reason, so they are not reopened)
 - 2026-12-04: the coherence peak is the highest local maximum between 0.04 and 0.26 Hz, not the
