@@ -115,7 +115,8 @@ for r = 1:numel(runs)
             H = cell(1,3);
             H{1} = brainbeats_process(pop_select(EEG,'nochannel',{'PPG'}),'analysis','hep', ...
                 'heart_signal','ECG','heart_channels',{'ECG'},opts{:});
-            H{2} = brainbeats_process(EEG,'analysis','hep','heart_signal','PPG','heart_channels',{'PPG'},opts{:});
+            H{2} = brainbeats_process(EEG,'analysis','hep','heart_signal','PPG','heart_channels',{'PPG'}, ...
+                'ppg_transit','auto',opts{:});
             H{3} = brainbeats_process(EEG,'analysis','hep','heart_signal','PPG','heart_channels',{'PPG'}, ...
                 'ppg_transit','off',opts{:});
             pat = H{2}.brainbeats.preprocessings.ppg_transit.median;

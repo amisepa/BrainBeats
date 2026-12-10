@@ -47,7 +47,7 @@ for c = 1:numel(cases)
             && isequal(P.hep_baseline_win,[-150 -50]) && P.hep_cfa)
         assert(P.hep_surrogates == 100 && strcmp(P.detectMethod,'grubbs') && strcmp(P.heart_removal,'none') && abs(P.conf_thresh - .75) < 1e-9)
         assert(strcmp(P.hep_level, cases{c}{4}) && isfield(P,'hep_roi') ~= strcmp(P.hep_level,'ics'))
-        if strcmp(P.heart_signal,'ppg'), assert(strcmp(P.ppg_transit,'auto') && strcmp(P.ppg_detect_mode,'valleys')); end
+        if strcmp(P.heart_signal,'ppg'), assert(strcmp(P.ppg_transit,'off') && strcmp(P.ppg_detect_mode,'valleys')); end
     else
         assert(P.highpass == 1 && P.lowpass == 40 && P.asr_cutoff == 30)
     end
@@ -73,21 +73,28 @@ for k = 2:6
 end
 fprintf('OK: non-default choices, cleaning off\n');
 
-% 3. PPG without ECG: the pulse arrival time must be entered
+% 3. PPG without ECG: no shift unless chosen (a delay, the default, the EEG)
+setappdata(0,'inputgui_override',struct());
+P = run_gui(pop_select(EEG,'nochannel',{'ECG'}), base, {'hep','ppg','PPG','channels'});
+assert(strcmp(P.ppg_transit,'off'), 'PPG without ECG: shift not off by default')
 msg = '';
 try
+    setappdata(0,'inputgui_override',struct('ppg_transit_mode',2));
     run_gui(pop_select(EEG,'nochannel',{'ECG'}), base, {'hep','ppg','PPG','channels'});
 catch ME
     msg = ME.message;
 end
-assert(contains(msg,'pulse arrival time'), 'PPG without ECG: no pulse arrival time asked for')
-setappdata(0,'inputgui_override',struct('ppg_transit','380'));
+assert(contains(msg,'pulse arrival time'), 'Fixed delay without a value: no pulse arrival time asked for')
+setappdata(0,'inputgui_override',struct('ppg_transit_mode',2,'ppg_transit','380'));
 P = run_gui(pop_select(EEG,'nochannel',{'ECG'}), base, {'hep','ppg','PPG','channels'});
 assert(P.ppg_transit == 380, 'PPG without ECG: entered delay not used')
 setappdata(0,'inputgui_override',struct('ppg_transit_mode',4));
 P = run_gui(pop_select(EEG,'nochannel',{'ECG'}), base, {'hep','ppg','PPG','channels'});
 assert(strcmp(P.ppg_transit,'eeg'))
-fprintf('OK: PPG without ECG asks for the pulse arrival time\n');
+setappdata(0,'inputgui_override',struct('ppg_transit_mode',5));
+P = run_gui(pop_select(EEG,'nochannel',{'ECG'}), base, {'hep','ppg','PPG','channels'});
+assert(strcmp(P.ppg_transit,'default'))
+fprintf('OK: PPG pulse arrival time off unless chosen\n');
 
 % 3. A run through the GUI path, and its history command again (HEP
 % without cleaning: on unfiltered EEG the GUI stops with an error dialog)

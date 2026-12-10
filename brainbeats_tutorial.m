@@ -138,14 +138,16 @@ EEG = pop_loadset('filename','dataset.set','filepath',fullfile(main_path,'sample
 %   - 'vis_cleaning' set to true to visualize preprocessing plots
 %   - 'vis_outputs' set to true to visualize the final outputs
 % PPG pulses reach the sensor after the heartbeat (pulse arrival time, PAT:
-% 92-112 ms to the pulse onsets on our test data), so the PPG beats are
-% shifted back by the PAT ('ppg_transit','auto', default): measured here from
-% the ECG channel of the file. Without an ECG, give the delay in ms, or 'eeg'
-% to estimate it from the cardiac field artifact of the EEG (104 ms on these
-% data, vs 112 ms with the ECG; check its figure: on 6 test subjects it was
-% right on 3, wrong on 1, and not clear enough on 2).
+% 113 ms to the pulse onsets at the finger, median of 64 ds003838
+% recordings), so the PPG beats are shifted back by the PAT when asked
+% ('ppg_transit'; 'off' by default): 'auto' measures it here from the ECG
+% channel of the file. Without an ECG, give the delay in ms, 'default' (113
+% ms to the onsets, 407 ms to the systolic peaks), or 'eeg' to estimate it
+% from the cardiac field artifact of the EEG (104 ms on these data, vs 112 ms
+% with the ECG; check its figure: on 6 test subjects it was right on 3, wrong
+% on 1, and not clear enough on 2).
 EEG = brainbeats_process(EEG,'analysis','hep','heart_signal','PPG', ...
-    'heart_channels',{'PPG'},'clean_eeg',true,'linenoise',50, ...
+    'heart_channels',{'PPG'},'ppg_transit','auto','clean_eeg',true,'linenoise',50, ...
     'ref','infinity','highpass',1,'lowpass',20,'hep_tf_freqs',[4 20],'filttype','causal', ...
     'detectMethod','median','icamethod',1, ...
     'save',false,'vis_cleaning',true,'vis_outputs',true);

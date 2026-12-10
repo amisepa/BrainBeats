@@ -105,7 +105,7 @@ T = struct('name',{},'fn',{});
 % call is 'hep_ics' below
 T(end+1) = struct('name','hep_ecg','fn', @() hep_ecg_main(L));
 T(end+1) = struct('name','hep_ppg','fn', @() bbp(L(),'analysis','hep','heart_signal','PPG', ...
-    'heart_channels',{'PPG'},'clean_eeg',true,'linenoise',50, ...
+    'heart_channels',{'PPG'},'ppg_transit','auto','clean_eeg',true,'linenoise',50, ...
     'ref','infinity','highpass',1,'lowpass',20,'filttype','causal', ...
     'detectMethod','median','icamethod',1,'save',false));
 T(end+1) = struct('name','feat_ecg_clean','fn', @() bbp(L(),'analysis','features','heart_signal','ECG', ...
@@ -309,17 +309,34 @@ fprintf('%d ICs: HEP, HRSP, HRPC and surrogates; %d HEP points FDR-significant\n
 end
 
 function EEG = hep_ppg_pat_eeg(L)
-% PPG without ECG: no pulse arrival time unless one is given ('auto' is an
-% error); with 'eeg' it comes from the EEG cardiac field artifact and must be
-% close to the ECG-based one (112 ms to the pulse onsets on the sample)
+% PPG pulse arrival time only when chosen: 'off' by default (no shift, no
+% QRS map); 'auto' without an ECG is an error; 'default' is DEFAULT_PAT;
+% 'eeg' comes from the EEG cardiac field artifact and must be close to the
+% ECG-based one (112 ms to the pulse onsets on the sample)
 args = {'analysis','hep','heart_signal','PPG','heart_channels',{'PPG'},'clean_eeg',false,'save',0};
+EEG = bbp(pop_select(L(),'nochannel',{'ECG'}), args{:});
+assert(~isfield(EEG.brainbeats.preprocessings,'ppg_transit'), 'PPG beats shifted without ''ppg_transit''')
 id = '';
 try
-    bbp(pop_select(L(),'nochannel',{'ECG'}), args{:});
+    bbp(pop_select(L(),'nochannel',{'ECG'}), args{:}, 'ppg_transit','auto');
 catch ME
     id = ME.identifier;
 end
-assert(strcmp(id,'BrainBeats:input'), 'PPG without ECG and without a pulse arrival time did not raise an error')
+assert(strcmp(id,'BrainBeats:input'), '''ppg_transit'',''auto'' without ECG did not raise an error')
+ws = warning('error','BrainBeats:defaultPAT');      % the default is announced by this warning
+id = '';
+try
+    bbp(pop_select(L(),'nochannel',{'ECG'}), args{:}, 'ppg_transit','default');
+catch ME
+    id = ME.identifier;
+end
+warning(ws);
+assert(strcmp(id,'BrainBeats:defaultPAT'), '''ppg_transit'',''default'' gave no BrainBeats:defaultPAT warning')
+EEG = bbp(pop_select(L(),'nochannel',{'ECG'}), args{:}, 'ppg_transit','default');
+p = EEG.brainbeats.preprocessings.ppg_transit;
+assert(p.median == 113 && strcmp(p.method,'default'), '''ppg_transit'',''default'': %g ms (%s)', p.median, p.method)
+EEG = bbp(pop_select(L(),'nochannel',{'ECG'}), args{:}, 'ppg_transit','default', 'ppg_detect_mode','peaks');
+assert(EEG.brainbeats.preprocessings.ppg_transit.median == 407, 'Default PAT for systolic peaks is not 407 ms')
 EEG = bbp(pop_select(L(),'nochannel',{'ECG'}), args{:}, 'ppg_transit','eeg');
 p = EEG.brainbeats.preprocessings.ppg_transit;
 assert(contains(p.method,'EEG') && abs(p.pat - 112) < 50, 'PAT from the EEG: %g ms (%s)', p.pat, p.method)

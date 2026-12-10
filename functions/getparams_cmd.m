@@ -264,9 +264,9 @@ if params.heart
     end
 
     % PPG pulse arrival time, to shift PPG beats back to the heartbeats for
-    % HEP: 'auto' (default: from an ECG channel of the file if there is one,
-    % else an error that suggests the estimate from the EEG cardiac field
-    % artifact), the label of an ECG channel, 'eeg', a delay in ms, or 'off'
+    % HEP, only when chosen: 'off' (default), 'auto' (from an ECG channel of
+    % the file; an error without one), the label of an ECG channel, a delay in
+    % ms, 'default' (DEFAULT_PAT) or 'eeg' (cardiac field artifact)
     idx = find(strcmpi(keys,'ppg_transit'));
     if ~isempty(idx)
         params.ppg_transit = varargin{idx+1};
@@ -275,7 +275,7 @@ if params.heart
             error("'ppg_transit' only applies to 'heart_signal','ppg'.")
         end
     elseif strcmpi(params.heart_signal,'ppg') && strcmp(params.analysis,'hep')
-        params.ppg_transit = 'auto';
+        params.ppg_transit = 'off';
     end
 end
 

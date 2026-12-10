@@ -69,14 +69,19 @@
 %                        followed by the next one before the end + 50 ms are
 %                        rejected.
 %   'ppg_transit'      - (PPG) pulse arrival time (PAT), to shift the PPG beats
-%                        back to the heartbeats. 'auto' (default): measured from
-%                        an ECG channel of the file (ESTIMATE_PAT); without an
-%                        ECG, an error asks for it: a delay in ms (e.g. measured
-%                        with an ECG on the same device and sensor site), 'eeg'
-%                        (estimated from the cardiac field artifact of the EEG,
-%                        ESTIMATE_PAT_EEG: check its figure; on 6 test subjects
-%                        it was right on 3, wrong on 1 and not clear enough on
-%                        2), the label of an ECG channel, or 'off'.
+%                        back to the heartbeats; applied only when chosen.
+%                        'off' (default): no shift, the HEP is time-locked to
+%                        the pulses (with a warning). 'auto': measured from an
+%                        ECG channel of the file (ESTIMATE_PAT; stops without
+%                        one), or the label of the ECG channel to use. A delay
+%                        in ms (e.g. measured with an ECG on the same device
+%                        and sensor site). 'default': DEFAULT_PAT, 113 ms to
+%                        the pulse onsets or 407 ms to the systolic peaks (the
+%                        medians of 64 ds003838 recordings at the finger).
+%                        'eeg': estimated from the cardiac field artifact of
+%                        the EEG (ESTIMATE_PAT_EEG: check its figure; on 6 test
+%                        subjects it was right on 3, wrong on 1 and not clear
+%                        enough on 2; stops when not clear).
 %   'hep_baseline_win' - window in ms of each heartbeat's exported baseline
 %                        voltage (default [-150 -50], which ends before the QRS
 %                        onset). The HEP is not baseline-corrected (Steinfath et
@@ -262,7 +267,7 @@ if isfield(params,'ppg_transit') && (ischar(params.ppg_transit) || isstring(para
     labels = {EEG.chanlocs.labels};
     if strcmpi(params.ppg_transit, 'auto')
         ecgLabel = labels(contains(lower(labels), {'ecg' 'ekg'}));
-    elseif any(strcmpi(params.ppg_transit, {'eeg' 'off'}))
+    elseif any(strcmpi(params.ppg_transit, {'eeg' 'off' 'default'}))
         ecgLabel = {};
     else
         ecgLabel = labels(strcmpi(labels, params.ppg_transit));
@@ -546,23 +551,38 @@ if ~strcmpi(params.heart_signal,'off')
         Rpeaks = Npeaks(~idx_interp);
 
         % PPG: shift the pulse beats back to the heartbeats by the pulse
-        % arrival time (PAT): from an ECG channel, a delay given by the user,
-        % or, if asked ('eeg'), the cardiac field artifact of the EEG. No
-        % silent estimate without an ECG: on 6 subjects of ds003838 (pulse
-        % onsets, PAT 92-112 ms from the ECG), the EEG estimate was right on 3,
+        % arrival time (PAT), only when chosen ('ppg_transit'; 'off' by
+        % default): from an ECG channel ('auto' or its label), a delay given
+        % by the user, a default (DEFAULT_PAT: medians of 64 ds003838
+        % recordings, 113 ms to the pulse onsets, 407 ms to the systolic
+        % peaks), or the cardiac field artifact of the EEG ('eeg'). No silent
+        % estimate: on 6 subjects of ds003838 the EEG estimate was right on 3,
         % wrong on 1 (404 ms, peak/median GFP 2.05, just above the 2 needed)
-        % and not clear enough on 2, and a fixed 250 ms was wrong on all 6.
+        % and not clear enough on 2.
         if strcmpi(params.heart_signal,'ppg') && strcmp(params.analysis,'hep')
             if ~isfield(params,'ppg_transit') || isempty(params.ppg_transit)
-                params.ppg_transit = 'auto';
+                params.ppg_transit = 'off';
             end
+            detectMode = 'valleys';
+            if isfield(params,'ppg_detect_mode') && ~isempty(params.ppg_detect_mode)
+                detectMode = params.ppg_detect_mode;
+            end
+            [patDef, def] = default_pat(detectMode);
+            choices = sprintf(['set ''ppg_transit'' to the delay in ms (e.g. measured with an ECG on the same device ' ...
+                'and sensor site), or to ''default'' for %d ms (%s).'], patDef, def.source);
             pat = NaN; patInfo = struct();
             if isnumeric(params.ppg_transit)
                 pat = params.ppg_transit;
                 patInfo = struct('median',pat,'method','user');
             elseif strcmpi(params.ppg_transit,'off')
-                warning(['HEP time-locked to the PPG pulses, which follow the heartbeats by ~100 ms (onsets) to ~400 ms (systolic peaks) ' ...
-                    '(pulse arrival time): ''ppg_transit'' is off.'])
+                warning(['HEP time-locked to the PPG pulses, which follow the heartbeats by ~110 ms (onsets) to ~410 ms ' ...
+                    '(systolic peaks) at the finger (pulse arrival time): ''ppg_transit'' is ''off'' (the default). To ' ...
+                    'time-lock it to the heartbeats, set ''ppg_transit'' to ''auto'' (measured from an ECG channel), a ' ...
+                    'delay in ms, ''default'' (%d ms here) or ''eeg''.'], patDef)
+            elseif strcmpi(params.ppg_transit,'default')
+                pat = patDef;
+                patInfo = rmfield(def, 'note');
+                warning('BrainBeats:defaultPAT', '%s', ['Default pulse arrival time: ' def.note])
             elseif ~isempty(ECGREF)
                 if ECGREF.srate ~= EEG.srate
                     ECGREF = pop_resample(ECGREF, EEG.srate);
@@ -575,8 +595,8 @@ if ~strcmpi(params.heart_signal,'off')
                 patInfo.method = sprintf('estimated from ECG channel %s', ECGREF.chanlocs(1).labels);
                 fprintf('Pulse arrival time: median %.0f ms (IQR %.0f ms, %g/%g beats paired). \n', ...
                     pat, patInfo.iqr, patInfo.nPaired, patInfo.nPPG)
-            else
-                % No ECG: the QRS field in the EEG precedes each pulse by the PAT
+            elseif strcmpi(params.ppg_transit,'eeg')
+                % The QRS field in the EEG precedes each pulse by the PAT
                 [patEEG, patInfo] = estimate_pat_eeg(EEG.data, EEG.srate, Rpeaks);
                 patInfo.method = 'estimated from the EEG cardiac field artifact';
                 if params.vis_outputs && ~isempty(patInfo.gfp)
@@ -588,23 +608,20 @@ if ~strcmpi(params.heart_signal,'off')
                     title('The QRS field should be a single clear peak before the PPG beats: check it')
                     finish_figure(gcf)
                 end
-                if ~strcmpi(params.ppg_transit,'eeg')
-                    sugg = 'no clear cardiac field peak';
-                    if ~isnan(patEEG), sugg = sprintf('%.0f ms, peak/median GFP %.1f', patEEG, patInfo.ratio); end
-                    bb_fail(isCmd, sprintf(['No ECG channel to measure the PPG pulse arrival time, which is needed to ' ...
-                        'time-lock the HEP to the heartbeats. Set ''ppg_transit'' to the delay in ms (e.g. measured with ' ...
-                        'an ECG on the same device and sensor site), to ''eeg'' to use the estimate from the cardiac field ' ...
-                        'artifact of the EEG (here: %s; check its figure: it was wrong on 1 of 6 test subjects), or to ''off''.'], sugg));
-                    return
-                end
                 if isnan(patEEG)
                     bb_fail(isCmd, sprintf(['The cardiac field artifact of the EEG is not clear enough to estimate the ' ...
-                        'PPG pulse arrival time (peak/median GFP = %.1f, 2 needed): set ''ppg_transit'' to the delay in ms.'], patInfo.ratio));
+                        'PPG pulse arrival time (peak/median GFP = %.1f, 2 needed): %s'], patInfo.ratio, choices));
                     return
                 end
                 pat = patEEG;
                 warning(['Pulse arrival time from the EEG cardiac field artifact: %.0f ms (peak/median GFP %.1f, %g beats). ' ...
                     'Check the figure: this estimate was wrong on 1 of 6 test subjects.'], pat, patInfo.ratio, patInfo.nBeats)
+            else
+                % 'auto' without an ECG channel
+                bb_fail(isCmd, ['No ECG channel to measure the PPG pulse arrival time (''ppg_transit'',''auto''): ' choices ...
+                    ' ''eeg'' estimates it from the cardiac field artifact of the EEG (check its figure), and ''off'' ' ...
+                    'time-locks the HEP to the pulses.']);
+                return
             end
             if ~isnan(pat)
                 Rpeaks = Rpeaks - round(pat/1000*EEG.srate);

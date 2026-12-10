@@ -91,11 +91,11 @@ With `'hep_level','both'`, the same is done for each independent component.
 
 ### 3. The same from a PPG
 
-The pulse reaches the finger about 100 ms after the heartbeat. BrainBeats shifts the PPG pulses back by this delay, measured from the ECG of the file.
+The pulse reaches the finger about 110 ms after the heartbeat. With `'ppg_transit','auto'`, BrainBeats shifts the PPG pulses back by this delay, measured from the ECG of the file. Without an ECG, give the delay in ms, or `'default'` (113 ms to the pulse onsets, the median of 64 recordings at the finger). Without `'ppg_transit'`, the HEP stays time-locked to the pulses.
 
 ```matlab
 HEP_ppg = brainbeats_process(EEG, 'analysis','hep', 'heart_signal','ppg', ...
-    'heart_channels',{'PPG'}, 'clean_eeg',true, 'save',false);
+    'heart_channels',{'PPG'}, 'ppg_transit','auto', 'clean_eeg',true, 'save',false);
 ```
 
 <p align="center" width="100%">

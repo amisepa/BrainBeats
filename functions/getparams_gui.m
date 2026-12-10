@@ -45,7 +45,8 @@ filtTypes = {'Zero-phase (default)' 'Causal (minimum-phase)'};
 icaMethods = {'Picard (fast)' 'Infomax (default)' 'Infomax, replicable (slow)'};
 badEpochs = {'Aggressive (quartiles)' 'Moderate (Grubbs, default)' 'Lax (mean)'};
 ppgModes = {'Pulse onsets (valleys, default)' 'Systolic peaks'};
-patModes = {'Automatic (recommended)' 'Fixed delay (ms):' 'None' 'From the EEG cardiac field (check its figure)'};
+patModes = {'From the ECG channel' 'Fixed delay (ms):' 'None (HEP locked to the pulses)' ...
+    'From the EEG cardiac field (check its figure)' 'Default (113 ms to onsets, 407 ms to peaks)'};
 hepWins = {'Fixed (default)' 'Adaptive to the heart rate (within-subject only)'};
 spectypes = {'Lomb-Scargle periodogram (ms^2, default)' 'Normalized Lomb-Scargle periodogram (unitless)' 'Welch (requires resampling)' 'FFT (requires resampling)'};
 hrvnorm = {'Yes' 'No (default)'};
@@ -89,12 +90,11 @@ else
         labs = {EEG.chanlocs.labels};
         ecgLab = labs(contains(lower(labs), {'ecg' 'ekg'}));
         if ~isempty(ecgLab)
-            patInfo = sprintf('Automatic: measured from ECG channel %s', ecgLab{1});
-            patMode = 1; patVal = '';
+            patInfo = sprintf('Off by default; ''From the ECG channel'' measures it on %s', ecgLab{1});
         else
-            patInfo = 'No ECG: enter the delay (e.g. measured with an ECG on the same device and site)';
-            patMode = 2; patVal = '';
+            patInfo = 'Off by default. No ECG: enter the delay (e.g. measured with an ECG on the same device and site) or use the default';
         end
+        patMode = 3; patVal = '';
         L = [L {{} {'style' 'text' 'string' 'Pulse arrival time (shifts the pulses to the heartbeats):'} ...
             {'style' 'popupmenu' 'string' patModes 'tag' 'ppg_transit_mode' 'value' patMode} {'style' 'edit' 'string' patVal 'tag' 'ppg_transit'}} ...
             {{} {'style' 'text' 'string' patInfo 'fontangle' 'italic'}}];
@@ -195,6 +195,7 @@ if isfield(params,'ppg_transit_mode')
         case 2, params.ppg_transit = str2double(params.ppg_transit);
         case 3, params.ppg_transit = 'off';
         case 4, params.ppg_transit = 'eeg';
+        case 5, params.ppg_transit = 'default';
     end
     params = rmfield(params,'ppg_transit_mode');
     if isnumeric(params.ppg_transit) && (isnan(params.ppg_transit) || params.ppg_transit < 0)
