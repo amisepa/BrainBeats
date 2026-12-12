@@ -8,13 +8,14 @@
 BrainBeats is an EEGLAB plugin to analyze EEG together with an ECG or PPG recorded at the same time, for brain-heart research. It works from its own menu in EEGLAB or from the command line, and provides:
 
 1. **Heartbeat-locked EEG**: heartbeat-evoked potentials (HEP), with their time-frequency power (HRSP) and phase consistency (HRPC), on channels or independent components, tested against surrogate heartbeats, with the heart's own electrical artifact measured.
-2. **Heart rate variability (HRV) and EEG features** in the time, frequency and nonlinear domains.
+2. **Heart rate variability (HRV) and EEG features** in the time, frequency and nonlinear domains, with heart rhythm coherence and alpha asymmetry.
 
 <p align="center" width="100%">
-  <img width="90%" alt="BrainBeats overview: heartbeats and EEG preprocessing, then heartbeat-locked EEG (HEP, HRSP, HRPC) and HRV and EEG features" src="figures/overview.png">
+  <img width="90%" alt="BrainBeats overview on real recordings: EEG with ECG or PPG; heartbeats and EEG preprocessing; heartbeats marked in the EEG, epochs and their average (HEP), HRSP, HRPC and independent components; the baseline as a regressor; surrogate heartbeats, heart artifact and PPG checks; HRV and EEG features" src="figures/overview.png">
 </p>
+<p align="center"><em>What BrainBeats does, on real recordings (click to enlarge). The heartbeat-locked panels show one recording picked for its clear HEP, not a group result; how the figure is made: <a href="docs/overview/make/README.md">docs/overview</a>.</em></p>
 
-<sub>ASR: artifact subspace reconstruction. GEDAI: generalized eigenvalue de-artifacting instrument. ICA: independent component analysis. NN: normal-to-normal (cleaned) inter-beat intervals. PRSA: phase-rectified signal averaging.</sub>
+<sub>ASR: artifact subspace reconstruction. GEDAI: generalized eigenvalue de-artifacting instrument. HRPC: heartbeat-related phase consistency. HRSP: heartbeat-related spectral perturbation. ICA: independent component analysis. NN: normal-to-normal (cleaned) inter-beat intervals. PPC: pairwise phase consistency. PRSA: phase-rectified signal averaging. REST: reference electrode standardization technique. SSP: signal-space projection.</sub>
 
 
 ## Installation
@@ -118,8 +119,12 @@ EEG = brainbeats_process(pop_select(EEG,'nochannel',{'PPG'}), 'analysis','featur
     'heart_signal','ecg', 'heart_channels',{'ECG'}, 'clean_eeg',true, 'linenoise',50, 'save',false);
 ```
 
-- HRV: SDNN, RMSSD, pNN50; VLF, LF, HF power and LF/HF; heart rhythm coherence (HeartMath's coherence score and ratio); Poincaré, fuzzy entropy, fractal dimension, PRSA.
-- EEG: RMS, variance, skewness, kurtosis; band power, individual alpha frequency, alpha asymmetry, band ratios, spectral edges; fuzzy entropy, fractal dimension.
+| | HRV | EEG (each channel) |
+|---|---|---|
+| **Time** | SDNN, RMSSD, pNN50 | RMS, variance, skewness, kurtosis, interquartile range |
+| **Frequency** | VLF, LF and HF power, LF/HF (and ULF in 24-h recordings) | delta, theta, alpha, beta and gamma power (absolute, relative), band ratios, individual alpha frequency, spectral edge frequencies |
+| **Specific** | heart rhythm coherence: score, ratio and frequency (section 5) | alpha asymmetry between left and right electrodes |
+| **Nonlinear** | Poincaré SD1, SD2 and SD1/SD2, fuzzy entropy, fractal dimension, acceleration and deceleration capacity (PRSA) | fuzzy entropy, fractal dimension |
 
 <p align="center" width="100%">
   <img width="60%" alt="HRV and EEG power spectra" src="figures/features_psd.png">

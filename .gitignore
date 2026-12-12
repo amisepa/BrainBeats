@@ -11,3 +11,6 @@
 sample_data/*_HEP*
 sample_data/*_features*
 sample_data/*_coupling*
+
+# overview poster: intermediate results
+docs/overview/make/cache/

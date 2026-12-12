@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BrainBeats overview</title>
+<!-- Source of figures/overview.png. Panels (panels/*.png) are BrainBeats outputs on real
+     recordings, drawn by make/*.m; rendered by make/ov_render.m (see make/README.md). -->
+<style>
+  :root { --ink: #191919; --muted: #5f5f66; --rule: #c9c9cf; --heart: #c03028; --eeg: #1f3a60; }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1600px; background: #fff; color: var(--ink);
+         font-family: Arial, "Helvetica Neue", Helvetica, sans-serif; font-size: 14.5px; line-height: 1.38; }
+  .poster { padding: 28px 36px 18px; }
+  header { display: flex; align-items: baseline; gap: 16px; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
+  h1 { margin: 0; font-size: 32px; letter-spacing: .2px; }
+  header span { font-size: 17px; color: var(--muted); }
+  .sec { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  .sec.first { border-top: none; margin-top: 4px; }
+  h2 { margin: 0 0 10px; font-size: 18px; font-weight: 700; }
+  h2 .L { display: inline-block; width: 26px; }
+  h2 .sub { font-weight: 400; color: var(--muted); font-size: 15px; }
+  h3 { margin: 0 0 4px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+  p, ul { margin: 0; }
+  ul { padding-left: 17px; }
+  li { margin: 2px 0; }
+  img { display: block; }
+  .muted { color: var(--muted); }
+  .cap { font-size: 12.5px; color: var(--muted); margin-top: 8px; max-width: 1500px; }
+  .note { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+  .cols { display: flex; gap: 40px; align-items: flex-start; }
+  .cols > div { flex: 1; }
+  .split { display: flex; gap: 0; align-items: stretch; margin-top: 16px; border-top: 1px solid var(--rule); }
+  .split > .sec { margin-top: 0; border-top: none; }
+  .vr { border-left: 1px solid var(--rule); margin: 14px 26px 0; }
+  .cards { display: flex; gap: 22px; align-items: flex-start; }
+  .inputs { display: flex; gap: 26px; align-items: center; justify-content: center; }
+  .sig .lab { font-weight: 700; font-size: 13.5px; margin-bottom: 2px; text-align: center; }
+  .sig .lab span { font-weight: 400; color: var(--muted); }
+  .plus { font-size: 26px; color: var(--muted); }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .arrow { align-self: center; font-size: 24px; color: var(--muted); padding: 0 4px; margin-top: -40px; }
+  .flow { display: flex; gap: 6px; align-items: flex-start; }
+  .flow p { font-size: 13px; margin-top: 4px; }
+  .step { font-weight: 700; margin-right: 4px; }
+  .heart-t { color: var(--heart); } .eeg-t { color: var(--eeg); }
+  .meas { display: flex; gap: 48px; margin-bottom: 20px; }
+  .meas > div { flex: 1; }
+  .meas h3 { font-size: 18px; padding-bottom: 6px; margin: 0; border-bottom: 2px solid currentColor; }
+  .meas .h h3 { color: var(--heart); }
+  .meas .e h3 { color: var(--eeg); }
+  .meas table { width: 100%; border-collapse: collapse; font-size: 16.5px; line-height: 1.35; }
+  .meas td { padding: 7px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  .meas td:first-child { width: 128px; font-weight: 700; }
+  footer { margin-top: 18px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 12.5px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<div class="poster">
+
+  <header><h1>BrainBeats</h1><span>EEG and heart signals analyzed together</span></header>
+
+  <div class="sec first">
+    <h2><span class="L">A</span>Inputs</h2>
+    <div class="inputs">
+      <div class="sig"><div class="lab">EEG <span>(63 channels: blinks in front, alpha at the back)</span></div>
+        <img src="panels/in_eeg.png" width="560" height="250"></div>
+      <div class="plus">+</div>
+      <div class="stack">
+        <div class="sig"><div class="lab">ECG</div><img src="panels/in_ecg.png" width="420" height="90"></div>
+        <div class="sig"><div class="lab">or PPG <span>(or heartbeat times from another tool)</span></div><img src="panels/in_ppg.png" width="420" height="90"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <div class="cols">
+      <div>
+        <h2><span class="L">B</span>Heartbeats</h2>
+        <ul>
+          <li>R-peaks (ECG) or pulse onsets (PPG), timed to a fraction of a sample</li>
+          <li>Inverted signals detected and flipped</li>
+          <li>Signal quality index for every beat; beats on the wrong wave flagged</li>
+          <li>False, missed and ectopic beats corrected into clean NN intervals</li>
+        </ul>
+      </div>
+      <div>
+        <h2><span class="L">C</span>EEG preprocessing <span class="sub">(optional)</span></h2>
+        <ul>
+          <li>Filters; bad channels removed and interpolated</li>
+          <li>Bad epochs or ASR, then ICA + ICLabel, or GEDAI</li>
+          <li>Reference: average, infinity (REST) or surface Laplacian</li>
+          <li>Heart artifact measured (QRS map); removal optional: ICA, ECG regression or SSP</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2><span class="L">D</span>Heartbeat-locked EEG: mark each heartbeat, cut around it, average</h2>
+    <div class="flow">
+      <div><img src="panels/concept_mark.png" width="640" height="250">
+        <p><span class="step">1</span>Each heartbeat is marked in the EEG: the ECG R-peak, or the PPG pulse shifted back by the pulse arrival time.</p></div>
+      <div class="arrow">&rarr;</div>
+      <div><img src="panels/concept_epochs.png" width="300" height="250">
+        <p><span class="step">2</span>One epoch per heartbeat (&minus;300 to 600 ms); epochs with artifacts or with the next heartbeat are rejected.</p></div>
+      <div class="arrow">&rarr;</div>
+      <div><img src="panels/concept_average.png" width="300" height="250">
+        <p><span class="step">3</span>Their average is the heartbeat-evoked potential (HEP).</p></div>
+    </div>
+    <div class="cards" style="margin-top:16px">
+      <div><h3>Time: HEP</h3><img src="panels/hep.png" width="290" height="190"></div>
+      <div><h3>Time-frequency: HRSP</h3><img src="panels/hrsp.png" width="290" height="190"></div>
+      <div><h3>Phase: HRPC</h3><img src="panels/hrpc.png" width="290" height="190"></div>
+      <div><h3>Channels, or independent components</h3><img src="panels/ics.png" width="420" height="190"></div>
+    </div>
+    <p class="cap">One real recording (OpenNeuro ds003838, sub-073, rest, 320 heartbeats), picked among 64 for its clear HEP: an illustration, not a group result. EEG cleaned (bad epochs, ICA + ICLabel), ECG regressed out, infinity reference (REST), frontocentral channels. Red bars and black contour: significant against surrogate heartbeats (max-statistic over time and frequency; 1000 surrogates for the HEP, 500 for the maps); the rest of the maps is faded. HEP: a dip at 128&ndash;144 ms; the slow wave that follows (peak 1.2 &micro;V at 320 ms) does not reach significance here (p = 0.06). HRPC: phase locking at 6&ndash;8 Hz, 108&ndash;240 ms. HRSP: no significant power change. Right: three brain components of the 61 kept.</p>
+  </div>
+
+  <div class="split">
+    <div class="sec" style="width:390px;flex:none">
+      <h2><span class="L">E</span>Baseline: estimated, not subtracted</h2>
+      <img src="panels/baseline.png" width="366" height="220">
+      <p class="cap">Subtracting the pre-R-peak baseline (&minus;150 to &minus;50 ms) assumes that it carries over in full to the late HEP (slope 1). Here the slope is &minus;0.01: subtraction would raise the variability across heartbeats (SD) by 45%. BrainBeats exports each heartbeat&rsquo;s baseline instead, so that the statistical model estimates its weight (Alday, 2019).</p>
+    </div>
+    <div class="vr"></div>
+    <div class="sec" style="flex:1">
+      <h2><span class="L">F</span>Checks</h2>
+      <div class="cards">
+        <div><h3>Locked to the heartbeats? Surrogate heartbeats</h3><img src="panels/surrogate.png" width="430" height="220"></div>
+        <div><h3>Heart artifact: with and without removal</h3><img src="panels/heart_removal.png" width="270" height="220"></div>
+        <div><h3>Same HEP from the ECG and the PPG</h3><img src="panels/ppg_ecg.png" width="270" height="220"></div>
+      </div>
+      <p class="cap">Surrogates: the same analysis around one random time in each interval between heartbeats, 1000 times. Gray band: 95% of the surrogate HEPs at each latency; red bar: where the HEP exceeds them after correction for all latencies. Heart artifact: regressing the ECG out hardly changes this HEP (r = 0.98, 200&ndash;500 ms). PPG: the pulses, shifted back by the pulse arrival time measured from the ECG (116 ms), give the same HEP (r = 0.99).</p>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h2><span class="L">G</span>HRV and EEG features</h2>
+    <div class="meas">
+      <div class="h"><h3>HRV measures</h3>
+        <table>
+          <tr><td>Time</td><td>SDNN, RMSSD, pNN50</td></tr>
+          <tr><td>Frequency</td><td>VLF, LF and HF power, LF/HF (and ULF in 24-h recordings)</td></tr>
+          <tr><td>Coherence</td><td>heart rhythm coherence: score, ratio and frequency</td></tr>
+          <tr><td>Nonlinear</td><td>Poincar&eacute; SD1, SD2 and SD1/SD2, fuzzy entropy, fractal dimension, acceleration and deceleration capacity (PRSA)</td></tr>
+        </table></div>
+      <div class="e"><h3>EEG measures, for each channel</h3>
+        <table>
+          <tr><td>Time</td><td>RMS, variance, skewness, kurtosis, interquartile range</td></tr>
+          <tr><td>Frequency</td><td>delta, theta, alpha, beta and gamma power (absolute, relative), band ratios, individual alpha frequency, spectral edge frequencies</td></tr>
+          <tr><td>Asymmetry</td><td>alpha asymmetry between left and right electrodes</td></tr>
+          <tr><td>Nonlinear</td><td>fuzzy entropy, fractal dimension</td></tr>
+        </table></div>
+    </div>
+    <div class="cards" style="justify-content:space-between">
+      <div style="width:360px"><h3>HRV power spectrum</h3><img src="panels/hrv_psd.png" width="340" height="190"></div>
+      <div style="width:660px"><h3>Heart rhythm coherence over a session</h3><img src="panels/coherence.png" width="640" height="240">
+        <p class="note">Score of each 64-s window, every 5 s: high when the heart rate is one slow, regular wave, as with slow breathing</p></div>
+      <div style="width:330px"><h3>Alpha asymmetry</h3><img src="panels/asymmetry3d.png" width="300" height="270"></div>
+    </div>
+    <p class="cap">HRV: ds003838 sub-047 at rest. Heart rhythm coherence: BrainBeats sample data (ds008836 sub-022, an experienced meditator), mean score 1.8 at rest and 5.6 with slow, deep breathing (windows inside each block). Alpha asymmetry: BrainBeats sample data, ln(right) &minus; ln(left) alpha power for each pair of electrodes, on a 3D head.</p>
+  </div>
+
+  <footer>Open source (GPL-3.0 or later) &middot; github.com/amisepa/BrainBeats &middot; Cannard, Wahbeh &amp; Delorme (2024), JoVE &middot; all panels: real recordings (OpenNeuro ds003838, ds008836 and the BrainBeats sample data)</footer>
+</div>
+</body>
+</html>
