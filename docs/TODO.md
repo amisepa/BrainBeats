@@ -36,6 +36,17 @@ headers of the test and validation scripts.
 - The coupling cleaning gets main's fixed ASR chunks: the branch's cohort numbers and
   ds003838/coupling_cache were made with RAM-sized chunks, which change the cleaned data
   between runs. Rebuild the cache and rerun the cohort before quoting numbers.
+- From the HMD meditation run (2026-12-10, worklog 2026-12-10-coupling-meditation-depth): breath
+  amplitude and breathing rate per beat as respiration inputs (changed 9% of decisions); cap
+  'maxlag_white' to a fraction of the median run length; a muscle (EMG) input to check the
+  dominant beta -> heart link.
+- Comodulation coherence (bb_comod_*, uncommitted on brain-heart; worklog 2026-12-10): EEG
+  envelope vs heart period per carrier x modulation frequency, partial on respiration, PSI,
+  segment-shuffle null. Validated in simulation and on HMD (LF coherence above null at every
+  carrier). Adversarial checks passed for strength (timing, cardiac field, ECG envelope); the
+  EEG-first lag (~2 s, beta) is not causal. Pending: replace compute_coupling (user's call on
+  keeping VARX GC for direction); midpoint NN stamping; lag in s instead of PSI; drop the
+  0.017-Hz bin; EMG control from the raw HMD files.
 
 ## v2.0: step-based redesign (decided 2026-11-06, own branch, after v1.8)
 - Steps instead of exclusive analyses: heart (beats, QA, RR cleaning, PPG transit), EEG
