@@ -40,13 +40,12 @@ headers of the test and validation scripts.
   amplitude and breathing rate per beat as respiration inputs (changed 9% of decisions); cap
   'maxlag_white' to a fraction of the median run length; a muscle (EMG) input to check the
   dominant beta -> heart link.
-- Comodulation coherence (bb_comod_*, uncommitted on brain-heart; worklog 2026-12-10): EEG
-  envelope vs heart period per carrier x modulation frequency, partial on respiration, PSI,
-  segment-shuffle null. Validated in simulation and on HMD (LF coherence above null at every
-  carrier). Adversarial checks passed for strength (timing, cardiac field, ECG envelope); the
-  EEG-first lag (~2 s, beta) is not causal. Pending: replace compute_coupling (user's call on
-  keeping VARX GC for direction); midpoint NN stamping; lag in s instead of PSI; drop the
-  0.017-Hz bin; EMG control from the raw HMD files.
+- Comodulation coherence (compute_comod, uncommitted on brain-heart; worklogs 2026-12-11 and 2026-12-14): now
+  the strength measure of the coupling mode, with the VARX Granger model for direction. Null
+  calibrated on HMD with mismatched participants (5.6%; corrected, 7% of recordings with any
+  band). Interactive page: view_coupling. Left: EMG control from the raw HMD
+  files (the 15-28 Hz coupling may be muscle); does the model-based lag agree with Granger;
+  the model's COH/PCOH/DC/GPDC are gone from the output (say so in the changelog at merge).
 
 ## v2.0: step-based redesign (decided 2026-11-06, own branch, after v1.8)
 - Steps instead of exclusive analyses: heart (beats, QA, RR cleaning, PPG transit), EEG
