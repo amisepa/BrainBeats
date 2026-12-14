@@ -16,8 +16,10 @@
 % For heartbeat-evoked potentials this matters because the pre-R-peak window
 % contains activity from the previous cardiac cycle, so a plain subtraction can
 % move pre-R-peak differences into the post-R-peak window. Steinfath et al.
-% (2026) recommend avoiding baseline correction for HEPs, or using this
-% regression form, which does not introduce baseline differences.
+% (2026) recommend avoiding baseline correction for HEPs and testing whether
+% the baseline window differs between conditions or groups. They make no
+% recommendation on this regression form, used by one of the 132 studies they
+% reviewed (Zaccaro et al., 2024).
 %
 % Usage:
 %   [data, beta, bl] = baseline_regression(data, times, blWin)
