@@ -1,5 +1,6 @@
-% COMPUTE_COUPLING - Brain-heart coupling between EEG band power and the
-% heart period (NN), with respiration as an exogenous input.
+% COMPUTE_COUPLING - Direction of the brain-heart coupling between EEG band
+% power and the heart period (NN), with respiration as an exogenous input.
+% (Its strength, per channel and carrier frequency: COMPUTE_COMOD.)
 %
 % For each region, one model holds the power envelopes of the EEG bands and
 % the NN series (from GET_COUPLING_SERIES), with respiration as an
@@ -14,10 +15,6 @@
 %   - direct vs mediated: the same GC from a model of the band and the heart
 %     alone (pairwise). A link that is pairwise but not conditional runs
 %     through respiration or the other bands;
-%   - coherence (total, pairwise model) and partial coherence (direct, given
-%     the other bands and respiration); directed coherence (total,
-%     normalized by inflow) and generalized partial directed coherence
-%     (direct, normalized by outflow) (VAR_SPECTRAL);
 %   - a rank-based (Gaussian copula) conditional transfer entropy, robust
 %     to non-Gaussian amplitudes and outliers (Ince et al., 2017);
 %   - time-reversed GC, which flags a direction that may come from noise
@@ -60,21 +57,21 @@
 %
 % OUTPUT (out fields):
 %   table   - one row per region, band, direction and measure: region,
-%             band, source, target, measure (GC, TE, TRGC, COH, PCOH, DC,
-%             GPDC), model ('conditional', 'pairwise', 'undirected',
-%             'exogenous'), freq ('all', 'LF', 'HF'), value, p (bootstrap
+%             band, source, target, measure (GC, TE, TRGC), model
+%             ('conditional', 'pairwise', 'exogenous'), freq ('all', 'LF', 'HF'), value, p (bootstrap
 %             for conditional GC, F-test for pairwise and exogenous GC,
 %             circular shifts for TE; NaN where no test), null_median (bias
 %             reference: GC under the null model), p_F (F-test, with a
 %             heteroskedasticity-robust covariance (HC3) and the degrees of
 %             freedom reduced for the per-run detrending), q (FDR,
 %             Benjamini-Hochberg, across the out.n_tests conditional
-%             EEG <-> heart GC tests of the recording)
+%             EEG <-> heart GC tests of the recording; the pairwise GC
+%             and the TE tests each on their own)
 %   freqs   - frequency axis of the spectra (Hz)
 %   spectra - nRegions x nBands x nFreqs arrays: gc_eh / gc_he (conditional,
-%             EEG -> heart / heart -> EEG), gc_eh_pair / gc_he_pair, coh,
-%             pcoh, dc_eh / dc_he, gpdc_eh / gpdc_he, and gc_eh_null95 /
-%             gc_he_null95 (95th percentile of the bootstrap null)
+%             EEG -> heart / heart -> EEG), gc_eh_pair / gc_he_pair, and
+%             gc_eh_null95 / gc_he_null95 (95th percentile of the bootstrap
+%             null)
 %   models  - per region: variables, own orders (order_own_bic: before
 %             the lags added for white residuals), cross orders (BIC), the
 %             lag-order matrix P, nObs, samples per coefficient (largest
@@ -97,7 +94,6 @@
 %   Barnett, L. & Seth, A.K. (2015). Phys Rev E 91, 040101.
 %   Baselli, G. et al. (1997). Med Biol Eng Comput 35, 488-496.
 %   Faes, L., Porta, A. & Nollo, G. (2010). IEEE TBME 57, 1897-1906.
-%   Faes, L., Erla, S. & Nollo, G. (2012). Comput Math Methods Med, 140513.
 %   Ince, R.A.A. et al. (2017). Hum Brain Mapp 38, 1541-1573.
 %   MacKinnon, J.G. & White, H. (1985). J Econometrics 29, 305-325.
 %   Winkler, I. et al. (2016). IEEE Trans Signal Process 64, 3110-3121.
@@ -121,6 +117,7 @@ lf = [0.04 0.15]; hf = [0.15 0.4];
 freqs = (0:opt.nfreq)/opt.nfreq * fso/2;
 iLF = freqs >= lf(1) & freqs < lf(2);
 iHF = freqs >= hf(1) & freqs <= hf(2);
+nte = 100; if opt.nboot > 0, nte = 1000; end            % shifts for the transfer entropy (fast): the FDR over ~32 tests needs p < .0016
 out.warnings = {};
 out.resp_heart_coh = NaN;
 if ~hasResp
@@ -150,7 +147,6 @@ respN = 'resp';
 rows = {}; tabcols = {'region','band','source','target','measure','model','freq','value','p','null_median','p_F'};
 sz = [nr nb opt.nfreq+1];
 sp = struct('gc_eh',nan(sz),'gc_he',nan(sz),'gc_eh_pair',nan(sz),'gc_he_pair',nan(sz), ...
-    'coh',nan(sz),'pcoh',nan(sz),'dc_eh',nan(sz),'dc_he',nan(sz),'gpdc_eh',nan(sz),'gpdc_he',nan(sz), ...
     'gc_eh_null95',nan(sz),'gc_he_null95',nan(sz));
 wres = struct('start', S.t(win(:,1)), 'gc_cond', nan(nr,nb,2,nw), 'p_cond', nan(nr,nb,2,nw), ...
     'gc_pair', nan(nr,nb,2,nw), 'p_pair', nan(nr,nb,2,nw));
@@ -203,7 +199,6 @@ for r = 1:nr
             'own lags: the model may miss slow structure.'], rname, lbmin, vnames{find(lbp == lbmin, 1)}, opt.maxlag_white);
     end
 
-    spec = var_spectral(A, V, opt.nfreq);
     [Arev, Vrev] = var_fit(fliplr(Xw), P, [], fliplr(Uw), qx);    % reversed time, for TRGC
     Xc = copnorm_rows(Xw); Uc = copnorm_rows(Uw);                 % for the transfer entropy
 
@@ -216,7 +211,6 @@ for r = 1:nr
         mc2 = floor(sum(all(isfinite(X2),1))/10);
         [~, ~, c2] = var_order(X2, pmax, [], pown, mc2);
         [P2, A2, V2, info2] = fit_white(X2, [], c2.P, [], pwhite, mc2);
-        spec2 = var_spectral(A2, V2, opt.nfreq);
 
         for dir = 1:2
             if dir == 1, src = b; tgt = ih; srcN = bname; tgtN = 'heart'; s2 = 1; t2 = 2;
@@ -232,7 +226,7 @@ for r = 1:nr
                 [pb, nullmed, null95] = boot_gc(Xw, Uw, info, A, tgt, src, others, ...
                     [Fc mean(fc(iLF)) mean(fc(iHF))], opt.nboot, opt.nfreq, iLF, iHF);
             end
-            [te, pte, temed] = gcmi_te(Xc, Uc, info.rows, P, qx, tgt, src, max(opt.nboot, 100), round(20*fso));
+            [te, pte, temed] = gcmi_te(Xc, Uc, info.rows, P, qx, tgt, src, nte, round(20*fso));
 
             rows(end+1,:) = {rname, bname, srcN, tgtN, 'GC', 'conditional', 'all', Fc, pb(1), nullmed(1), pFc}; %#ok<AGROW>
             rows(end+1,:) = {rname, bname, srcN, tgtN, 'GC', 'conditional', 'LF', mean(fc(iLF)), pb(2), nullmed(2), NaN}; %#ok<AGROW>
@@ -241,18 +235,12 @@ for r = 1:nr
             rows(end+1,:) = {rname, bname, srcN, tgtN, 'GC', 'pairwise', 'LF', mean(fp(iLF)), NaN, NaN, NaN}; %#ok<AGROW>
             rows(end+1,:) = {rname, bname, srcN, tgtN, 'GC', 'pairwise', 'HF', mean(fp(iHF)), NaN, NaN, NaN}; %#ok<AGROW>
             rows(end+1,:) = {rname, bname, srcN, tgtN, 'TE', 'conditional', 'all', te, pte, temed, NaN}; %#ok<AGROW>
-            for fb = {'LF' iLF; 'HF' iHF}'
-                rows(end+1,:) = {rname, bname, srcN, tgtN, 'DC', 'conditional', fb{1}, mean(spec.dc(tgt,src,fb{2})), NaN, NaN, NaN}; %#ok<AGROW>
-                rows(end+1,:) = {rname, bname, srcN, tgtN, 'GPDC', 'conditional', fb{1}, mean(spec.gpdc(tgt,src,fb{2})), NaN, NaN, NaN}; %#ok<AGROW>
-            end
 
             if dir == 1
                 sp.gc_eh(r,b,:) = fc; sp.gc_eh_pair(r,b,:) = fp; sp.gc_eh_null95(r,b,:) = null95;
-                sp.dc_eh(r,b,:) = spec.dc(tgt,src,:); sp.gpdc_eh(r,b,:) = spec.gpdc(tgt,src,:);
                 Feh = Fc; sigEH = min(pb(1), pFc) < 0.05;
             else
                 sp.gc_he(r,b,:) = fc; sp.gc_he_pair(r,b,:) = fp; sp.gc_he_null95(r,b,:) = null95;
-                sp.dc_he(r,b,:) = spec.dc(tgt,src,:); sp.gpdc_he(r,b,:) = spec.gpdc(tgt,src,:);
                 Fhe = Fc; sigHE = min(pb(1), pFc) < 0.05;
             end
         end
@@ -265,13 +253,6 @@ for r = 1:nr
         if ((net > 0 && sigEH) || (net < 0 && sigHE)) && sign(net) == sign(netRev)
             out.warnings{end+1} = sprintf(['%s %s: the dominant direction does not reverse with time ' ...
                 '(time-reversed GC): it may come from noise or mixing rather than causality.'], rname, bname);
-        end
-
-        % undirected: total coherence (pairwise model), partial coherence (full model)
-        sp.coh(r,b,:) = spec2.coh(1,2,:); sp.pcoh(r,b,:) = spec.pcoh(b,ih,:);
-        for fb = {'LF' iLF; 'HF' iHF}'
-            rows(end+1,:) = {rname, bname, bname, 'heart', 'COH', 'undirected', fb{1}, mean(spec2.coh(1,2,fb{2})), NaN, NaN, NaN}; %#ok<AGROW>
-            rows(end+1,:) = {rname, bname, bname, 'heart', 'PCOH', 'undirected', fb{1}, mean(spec.pcoh(b,ih,fb{2})), NaN, NaN, NaN}; %#ok<AGROW>
         end
 
         % respiration -> band
@@ -363,6 +344,9 @@ sel = strcmp(t.measure,'GC') & strcmp(t.model,'conditional') & strcmp(t.freq,'al
     (strcmp(t.source,'heart') | strcmp(t.target,'heart')) & ~ismember(t.source, vascN) & ~ismember(t.target, vascN);
 t.q = nan(height(t), 1);
 t.q(sel) = fdr_bh(t.p_F(sel));
+hb = strcmp(t.freq,'all') & (strcmp(t.source,'heart') | strcmp(t.target,'heart')) & ~ismember(t.source, vascN) & ~ismember(t.target, vascN);
+i = hb & strcmp(t.measure,'GC') & strcmp(t.model,'pairwise'); t.q(i) = fdr_bh(t.p_F(i));      % each measure on its own
+i = hb & strcmp(t.measure,'TE'); t.q(i) = fdr_bh(t.p(i));
 out.table = t;
 out.n_tests = sum(sel);
 if isfield(S, 'grid'), out.grid = S.grid; else, out.grid = 'uniform'; end

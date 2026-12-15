@@ -100,7 +100,8 @@ end
 if strcmp(params.analysis, 'coupling')
     defaults = {'coupling_resp' 'auto'; 'coupling_regions' 'auto'; 'coupling_bands' [1 4; 4 8; 8 13; 13 30]; ...
         'coupling_cfa' 'evoked'; 'coupling_grid' 'beat'; 'coupling_fs' 2; 'coupling_window' 300; ...
-        'coupling_maxlag' 5; 'coupling_nboot' 200; 'coupling_vascular' {}; 'coupling_ppg' 'auto'};
+        'coupling_maxlag' 5; 'coupling_nboot' 200; 'coupling_vascular' {}; 'coupling_ppg' 'auto'; ...
+        'coupling_comod' true; 'coupling_comod_nnull' 500; 'coupling_comod_seglen' 'auto'};
     for k = 1:size(defaults,1)
         idx = find(strcmpi(keys, defaults{k,1}));
         if ~isempty(idx), params.(defaults{k,1}) = varargin{idx+1}; else, params.(defaults{k,1}) = defaults{k,2}; end
@@ -134,12 +135,28 @@ if strcmp(params.analysis, 'coupling')
         error("'coupling_regions' must be 'auto', 'all', 'channels' or {name, {labels}; ...}.")
     end
     for f = {'coupling_fs' 'coupling_window' 'coupling_maxlag'}
-        if ~isscalar(params.(f{1})) || params.(f{1}) <= 0
+        if ~isscalar(params.(f{1})) || ~isnumeric(params.(f{1})) || ~isfinite(params.(f{1})) || params.(f{1}) <= 0
             error("'%s' must be a positive number.", f{1})
         end
     end
-    if ~isscalar(params.coupling_nboot) || params.coupling_nboot < 0
+    if ~isscalar(params.coupling_nboot) || ~isnumeric(params.coupling_nboot) || ~isfinite(params.coupling_nboot) ...
+            || params.coupling_nboot < 0 || params.coupling_nboot ~= round(params.coupling_nboot)
         error("'coupling_nboot' must be the number of bootstrap samples (0 for F-tests only).")
+    end
+    if ~isscalar(params.coupling_comod) || ~(islogical(params.coupling_comod) || isnumeric(params.coupling_comod))
+        error("'coupling_comod' must be true or false.")
+    end
+    params.coupling_comod = logical(params.coupling_comod);
+    if ~isscalar(params.coupling_comod_nnull) || ~isnumeric(params.coupling_comod_nnull) || ~isfinite(params.coupling_comod_nnull) ...
+            || params.coupling_comod_nnull < 20 || params.coupling_comod_nnull ~= round(params.coupling_comod_nnull)
+        error("'coupling_comod_nnull' must be the number of circular shifts (at least 20).")
+    end
+    if verLessThan('matlab', '9.12')                  % pagemldivide (Granger spectra, partial coherence)
+        error('Brain-heart coupling needs MATLAB R2022a or later.')
+    end
+    sl = params.coupling_comod_seglen;
+    if ~(strcmpi(sl, 'auto') || (isnumeric(sl) && isscalar(sl) && sl >= 20))
+        error("'coupling_comod_seglen' must be 'auto' or a segment length in s (at least 20).")
     end
 end
 
@@ -624,6 +641,7 @@ k = {'heart_signal' 'heart_channels' 'beat_latencies' 'analysis' 'keep_heart' ..
     'hep_tf_freqs' 'hep_surrogates' 'hep_surrogate_mode' 'hep_level' 'hep_roi' ...
     'coupling_resp' 'coupling_regions' 'coupling_bands' 'coupling_cfa' 'coupling_grid' 'coupling_fs' ...
     'coupling_window' 'coupling_maxlag' 'coupling_nboot' 'coupling_vascular' 'coupling_ppg' ...
+    'coupling_comod' 'coupling_comod_nnull' 'coupling_comod_seglen' ...
     'hrv_features' 'hrv_norm' 'hrv_spec' 'hrv_overlap' 'prsa_thresh' 'eeg' 'clean_eeg' 'highpass' 'lowpass' ...
     'flatline' 'corrThresh' 'maxBad' 'asr_cutoff' 'asr_mem' 'ref' 'clean_method' 'linenoise' ...
     'filttype' 'detectMethod' 'icamethod' 'ica_method' 'eeg_features' 'eeg_frange' ...

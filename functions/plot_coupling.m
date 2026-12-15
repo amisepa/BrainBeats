@@ -17,6 +17,7 @@
 %      the bootstrap null.
 %   3. The series themselves (first region): band power envelopes, NN and
 %      respiration, z-scored.
+%   4. Comodulation coherence (PLOT_COMOD), when computed.
 %
 % Copyright (C) - Cedric Cannard, BrainBeats 2026
 
@@ -96,6 +97,10 @@ if nargin > 1 && ~isempty(S)
     set(gca, 'YTick', fliplr(-4*(0:size(Z,1)-1)), 'YTickLabel', fliplr(names));
     xlabel('Time (s)'); xlim([S.t(1) S.t(end)]);
     title(sprintf('Series of region %s (z-scored, %g Hz)', S.regions(1).name, S.fs_out))
+end
+
+if isfield(out, 'comod') && ~isempty(out.comod)
+    plot_comod(out.comod)
 end
 
 figs = findall(groot, 'Type', 'figure');

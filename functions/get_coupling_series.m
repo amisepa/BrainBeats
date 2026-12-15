@@ -9,7 +9,7 @@
 % al., 2019; Pernice et al., 2022).
 %
 % Usage:
-%   S = get_coupling_series(X, fs, chanlocs, beats, NN_t, NN, resp, opt)
+%   [S, Xc] = get_coupling_series(X, fs, chanlocs, beats, NN_t, NN, resp, opt)
 %
 % INPUTS:
 %   X        - nChan x nPts EEG (uV) on its original time line; NaN where
@@ -71,6 +71,8 @@
 %   bands, band_names, fs_out, resp_source
 %   cfa        - struct: evoked template variance as a share of the EEG
 %                variance per channel (share_var), window
+% Xc (optional) - nChan x nPts broadband EEG (lowest to highest band edge),
+%                cardiac field removed, NaN in gaps (bridged ones included)
 %
 % Why remove the heartbeat-evoked EEG: each heartbeat adds the cardiac
 % field (QRS, T wave) to the EEG, so the power of any window grows with the
@@ -82,7 +84,7 @@
 %
 % Copyright (C) - Cedric Cannard, BrainBeats 2026
 
-function S = get_coupling_series(X, fs, chanlocs, beats, NN_t, NN, resp, opt)
+function [S, Xc] = get_coupling_series(X, fs, chanlocs, beats, NN_t, NN, resp, opt)
 
 if nargin < 8, opt = struct; end
 opt = set_default(opt, 'fs_out', 2);
@@ -196,6 +198,9 @@ if ~strcmpi(opt.cfa, 'none') && ~isempty(beats)
         Y = Y - D*T;
     end
     S.cfa.share_var = 1 - var(Y(valid,:)) ./ v0;      % share of each channel's variance removed
+end
+if nargout > 1                                    % broadband EEG, cardiac field removed (COMPUTE_COMOD)
+    Xc = Y'; Xc(:, bridged) = NaN;
 end
 
 % 3. Band power envelopes, averaged per region, to the grid ('beat': mean

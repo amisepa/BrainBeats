@@ -121,15 +121,23 @@
 %   'gpu'            - use GPU computing (default false)
 %
 % Brain-heart coupling options ('coupling'; ECG, PPG or beat times):
-%   One sample per heartbeat: the NN interval, the mean power of each EEG
-%   band (per region) and of respiration over that interval. EEG bands and
-%   heart are modelled together with respiration as an exogenous input
-%   (VARX, lag orders by BIC per equation). Reported per region, band and
-%   direction: conditional and pairwise Granger causality (time domain, LF
-%   and HF), Gaussian-copula transfer entropy, time-reversed GC, coherence,
-%   partial coherence, directed coherence and GPDC, and respiration -> heart
-%   and -> band (EEG.brainbeats.coupling, with a table). See
-%   COMPUTE_COUPLING and GET_COUPLING_SERIES.
+%   Strength: comodulation coherence (COMPUTE_COMOD). For each channel and
+%   carrier frequency (2-28 Hz), the slow fluctuations of EEG power against
+%   those of the heart period, per modulation frequency: coherence, partial
+%   coherence given respiration, and the lag (s) between them, against
+%   circular shifts (EEG.brainbeats.coupling.comod, with a table).
+%   VIEW_COUPLING shows these results in an interactive window, with buttons
+%   to switch between coherence, partial coherence, total and direct
+%   Granger causality, transfer entropy and respiration (opened with
+%   'vis_outputs', saved as _coupling_view.html with 'save').
+%   Direction: one sample per heartbeat (the NN interval, the mean power of
+%   each EEG band per region and of respiration over that interval); EEG
+%   bands and heart modelled together with respiration as an exogenous
+%   input (VARX, lag orders by BIC per equation): conditional and pairwise
+%   Granger causality (time domain, LF and HF), Gaussian-copula transfer
+%   entropy, time-reversed GC, and respiration -> heart and -> band
+%   (EEG.brainbeats.coupling.table). See COMPUTE_COUPLING and
+%   GET_COUPLING_SERIES.
 %   'coupling_resp'    - respiration: the label of a respiration channel,
 %                        'ecg' (ECG-derived, from the R-S amplitude of each
 %                        QRS), 'ppg' (PPG-derived, from the pulse foot and
@@ -160,6 +168,10 @@
 %   'coupling_maxlag'  - longest lag for the model order in s (default 5)
 %   'coupling_nboot'   - bootstrap samples of the conditional GC tests
 %                        (default 200; 0 = F-tests only)
+%   'coupling_comod'   - comodulation coherence (default true)
+%   'coupling_comod_nnull' - its circular shifts (default 500)
+%   'coupling_comod_seglen' - its segment length in s, or 'auto' (default:
+%                        60 s, 30 s when the data give fewer than 20 segments)
 %
 % Heart components:
 %   'heart_removal'  - ('hep' with 'clean_eeg') 'none' (default and
@@ -792,11 +804,41 @@ elseif strcmp(params.analysis,'coupling')
     sopt = struct('grid', params.coupling_grid, 'fs_out', params.coupling_fs, 'bands', params.coupling_bands, ...
         'band_names', {band_labels(params.coupling_bands)}, 'regions', {params.coupling_regions}, ...
         'cfa', params.coupling_cfa, 'cfa_window', cfaWin, 'ppg', ppg, 'vascular', {params.coupling_vascular});
-    S = get_coupling_series(X, EEG.srate, EEG.chanlocs, Rpeaks, NN_t, NN, resp, sopt);
+    [S, Xc] = get_coupling_series(X, EEG.srate, EEG.chanlocs, Rpeaks, NN_t, NN, resp, sopt);
     copt = struct('window', params.coupling_window, 'maxlag', params.coupling_maxlag, ...
         'nboot', params.coupling_nboot);
-    coupling = compute_coupling(S, copt);
+    coupling = compute_coupling(S, copt);           % direction: Granger causality
     coupling.series = S;
+
+    % Strength: comodulation coherence of each channel's EEG envelopes with
+    % the heart period, given respiration (respiration channel: the signal,
+    % breath amplitude and rate; otherwise the derived proxies)
+    if params.coupling_comod
+        disp("Computing brain-heart comodulation coherence...")
+        cr = struct;
+        isChan = strcmp(params.coupling_resp_source, 'channel');
+        if any(isChan)
+            cr.signal = double(RESP.data(1,:));
+        elseif ~isempty(S.resp)
+            cr.series = S.resp; cr.t = S.t;         % the proxies are values at the beats
+            cr.names = strsplit(S.resp_source, '+');
+        end
+        mopt = struct('regions', S.regions, 'bands', params.coupling_bands, 'band_names', {S.band_names}, ...
+            'nnull', params.coupling_comod_nnull, 'seglen', params.coupling_comod_seglen);
+        if exist('idx_interp', 'var') && numel(idx_interp) == numel(NN), mopt.synthetic = idx_interp; end
+        if strcmpi(params.heart_signal, 'ecg') && ~isempty(CARDIO) && size(CARDIO.data, 2) == nPts0
+            mopt.ecg = double(CARDIO.data(best_elec,:));
+        end
+        try
+            coupling.comod = compute_comod(Xc, EEG.srate, NN_t, NN, cr, mopt);
+            coupling.comod.chanlocs = EEG.chanlocs;
+            coupling.warnings = [coupling.warnings coupling.comod.warnings];
+        catch err                                     % e.g. too little clean data: keep the Granger results
+            coupling.warnings{end+1} = ['Comodulation coherence not computed: ' err.message];
+            warning('BrainBeats:coupling', '%s', coupling.warnings{end});
+        end
+    end
+    clear Xc
     coupling.report = report_coupling(coupling, S, params.vis_outputs);   % text (printed) and one-page figure
     EEG.brainbeats.coupling = coupling;
     disp("Brain-heart coupling outputs can be found in: EEG.brainbeats.coupling (see .table and .report)")
@@ -808,6 +850,13 @@ elseif strcmp(params.analysis,'coupling')
             exportgraphics(hr(1), fullfile(folder, name), 'Resolution', 150);   % the newest
         end
         plot_coupling(coupling, S)                    % detailed maps, spectra and series
+    end
+    % Interactive page (a file with the results, or a temporary one)
+    if isfield(coupling, 'comod') && (params.save || params.vis_outputs)
+        vf = '';
+        if params.save, [name, folder] = output_file(EEG, '_coupling_view.html'); vf = fullfile(folder, name); end
+        view_coupling(EEG, vf, struct('heart_signal', params.heart_signal, ...
+            'show', params.vis_outputs && ~batchStartupOptionUsed));
     end
     if params.save
         [name, folder] = output_file(EEG, '_coupling.mat');
@@ -883,7 +932,7 @@ switch params.analysis
     otherwise   % 'coupling'
         coupArgs = argstr(params, {'coupling_resp' 'coupling_regions' 'coupling_bands' 'coupling_cfa' ...
             'coupling_grid' 'coupling_fs' 'coupling_window' 'coupling_maxlag' 'coupling_nboot' ...
-            'coupling_vascular' 'coupling_ppg'});
+            'coupling_vascular' 'coupling_ppg' 'coupling_comod' 'coupling_comod_nnull' 'coupling_comod_seglen'});
         com = sprintf('EEG = brainbeats_process(EEG,''analysis'',''coupling'',%s%s%s%s%s);', ...
             heartArgs, heartOpts, cleanOpts, coupArgs, common);
 end

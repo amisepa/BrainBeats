@@ -1,6 +1,8 @@
 % REPORT_COUPLING - One-page report of the brain-heart coupling analysis:
-% what was coupled, in which direction, directly or through respiration and
-% the other EEG bands, in which frequency range, and how far to trust it.
+% how strongly EEG power and the heart period fluctuate together beyond
+% respiration (comodulation coherence), in which direction, directly or
+% through respiration and the other EEG bands (Granger causality), in which
+% frequency range, and how far to trust it.
 %
 % Usage:
 %   lines = report_coupling(out, S)
@@ -20,60 +22,30 @@
 % respiration or the other bands); dashed grey = pairwise only (the
 % association runs through respiration or the other bands); width = GC;
 % colour = the frequency range carrying it (LF 0.04-0.15 Hz, HF 0.15-0.4
-% Hz). Below: the strongest links, the quality checks, and the text.
+% Hz). Below: the comodulation coherence above its null per region and band
+% (or, without it, the strongest Granger links), the quality checks, and
+% the text.
 %
 % Copyright (C) - Cedric Cannard, BrainBeats 2026
 
 function lines = report_coupling(out, S, show)
 
 if nargin < 3, show = true; end
-t = out.table;
-if ~ismember('q', t.Properties.VariableNames)            % results from before the FDR column
-    t.q = t.p_F;
-end
+[L, chk, t] = coupling_links(out, S);
 regs = {S.regions.name};
 bands = S.band_names(:)';
 nr = numel(regs); nb = numel(bands);
-pval = @(m) m.p_F;                                         % as the FDR (q)
-
-% Link classification
-L = struct('region', {}, 'band', {}, 'dir', {}, 'gc', {}, 'q', {}, 'p', {}, 'p_pair', {}, ...
-    'lf', {}, 'hf', {}, 'class', {}, 'trgc_ok', {});
-for r = 1:nr
-    for b = 1:nb
-        tr = t(strcmp(t.region, regs{r}) & strcmp(t.band, bands{b}) & strcmp(t.measure,'TRGC'), :);
-        for d = 1:2
-            if d == 1, src = bands{b}; tgt = 'heart'; else, src = 'heart'; tgt = bands{b}; end
-            m = strcmp(t.region, regs{r}) & strcmp(t.source, src) & strcmp(t.target, tgt) & strcmp(t.measure,'GC');
-            c = t(m & strcmp(t.model,'conditional') & strcmp(t.freq,'all'), :);
-            if isempty(c), continue; end
-            pw = t(m & strcmp(t.model,'pairwise') & strcmp(t.freq,'all'), :);
-            lf = t.value(m & strcmp(t.model,'conditional') & strcmp(t.freq,'LF'));
-            hf = t.value(m & strcmp(t.model,'conditional') & strcmp(t.freq,'HF'));
-            p = pval(c); q = c.q;
-            if q < 0.05, cls = 'direct';
-            elseif ~isempty(pw) && pw.p_F < 0.05 && p >= 0.05, cls = 'mediated';
-            elseif p < 0.05, cls = 'uncorrected';
-            else, cls = 'none'; end
-            ok = true;
-            if ~isempty(tr) && strcmp(cls,'direct')
-                ok = (d == 1 && tr.value > 0) || (d == 2 && tr.value < 0);
-            end
-            L(end+1) = struct('region', regs{r}, 'band', bands{b}, 'dir', d, 'gc', c.value, 'q', q, 'p', p, ...
-                'p_pair', first(pw.p_F, NaN), 'lf', lf, 'hf', hf, 'class', cls, 'trgc_ok', ok); %#ok<AGROW>
-        end
-    end
-end
+hasC = isfield(out, 'comod') && ~isempty(out.comod);
 
 % Text
 lines = {};
-nBeats = sum(isfinite(S.heart));
-dur = nBeats*mean(S.heart,'omitnan')/1000;
+[nBeats, dur, hr] = coupling_data_summary(S);
 lines{end+1} = sprintf('Data: %d heartbeats (%.1f min of clean EEG and heart signal), mean heart rate %.0f bpm, %d regions x %d bands.', ...
-    nBeats, dur/60, 60000/mean(S.heart,'omitnan'), nr, nb);
+    nBeats, dur/60, hr, nr, nb);
+if hasC, lines = [lines comod_lines(out.comod)]; end
 nd = sum(strcmp({L.class}, 'direct')); nu = sum(strcmp({L.class}, 'uncorrected'));
-lines{end+1} = sprintf(['Tests: %d EEG <-> heart links; %d significant after FDR (direct), %d only before correction ' ...
-    '(about %.1f would be by chance at p < .05).'], numel(L), nd, nu, 0.05*numel(L));
+lines{end+1} = sprintf(['Direction (Granger causality): %d EEG <-> heart links tested; %d significant after FDR (direct), ' ...
+    '%d only before correction (about %.1f would be by chance at p < .05).'], numel(L), nd, nu, 0.05*numel(L));
 % direct links, both directions of a pair in one sentence, strongest first
 D = L(strcmp({L.class}, 'direct'));
 o = [];
@@ -114,7 +86,7 @@ if ~isempty(U)
         strjoin(arrayfun(@link_name, U, 'UniformOutput', false), ', ') '.'];
 end
 if nd == 0 && isempty(M)
-    lines{end+1} = 'No EEG <-> heart link stands out in this recording.';
+    lines{end+1} = 'No directed (Granger) EEG <-> heart link stands out in this recording.';
 end
 hiBand = cellfun(@(b) S.bands(strcmp(bands, b), 1) >= 13, {D.band});   % bands starting at 13 Hz or above
 if any(hiBand)
@@ -146,9 +118,12 @@ if isfield(S,'cfa') && isfield(S.cfa,'share_var') && ~isempty(S.cfa.share_var)
 end
 
 % Model checks
-lb = vertcat(out.models.ljungbox_p);
-bad = any(lb*size(lb,2) < 0.01, 2);
-spc = [out.models.samples_per_coef];
+% one row per region: a region that was not modelled has no Ljung-Box p and is not 'bad'
+bad = false(numel(out.models), 1); spc = nan(1, numel(out.models));
+for r = 1:numel(out.models)
+    lb = out.models(r).ljungbox_p;
+    if ~isempty(lb), bad(r) = any(lb*numel(lb) < 0.01); spc(r) = out.models(r).samples_per_coef; end
+end
 if any(bad)
     lines{end+1} = sprintf('Model check: residuals not white in %s (Ljung-Box): those regions'' results are less reliable.', ...
         strjoin(regs(bad), ', '));
@@ -162,7 +137,7 @@ if ~isempty(out.warnings)
 end
 lines{end+1} = ['Read with care: a direction is temporal precedence (Granger), not proof of causation; an unrecorded ' ...
     'source (e.g., brainstem arousal) reaching the heart and the cortex at different delays makes one appear to lead. ' ...
-    'GC values compare across recordings with the same settings; DC and GPDC only within the same model.'];
+    'GC values compare across recordings with the same settings.'];
 fprintf('\nBrain-heart coupling report\n');
 fprintf('  - %s\n', lines{:});
 
@@ -207,37 +182,48 @@ if nr <= 6
     text(ax, 0.78, 0.5, 'arrowhead = direction; width = GC', 'FontSize', 8);
     xlim(ax, [0 1]); ylim(ax, [0 1]);
 else
-    plot_coupling(out);                                % many regions (channels): the maps instead
+    if hasC, plot_coupling(rmfield(out, 'comod')); else, plot_coupling(out); end   % many regions (channels): the maps instead
 end
 
-% Strongest links: GC in LF and HF
 ax = axes(f, 'Position', [0.17 0.33 0.32 0.20]);
-[~, o] = sort([L.gc], 'descend'); top = L(o(1:min(8, numel(L))));
-if numel(top) < 2, top = L(1:min(2, numel(L))); end
-bh = barh(ax, [[top.lf]' [top.hf]'], 'stacked'); bh(1).FaceColor = cLF; bh(2).FaceColor = cHF;
-set(ax, 'YTick', 1:numel(top), 'YTickLabel', arrayfun(@link_name, top, 'UniformOutput', false), 'YDir','reverse', 'FontSize', 8);
-for k = 1:numel(top)
-    if strcmp(top(k).class,'direct'), text(ax, top(k).lf + top(k).hf, k, '  *', 'FontSize', 12, 'FontWeight','bold'); end
+if hasC
+    % Comodulation coherence above the null, per region and band, LF and HF
+    tc = out.comod.table;
+    tc = tc(strcmp(tc.measure, 'PCOH') & ~strcmp(tc.region, 'ECG channel'), :);
+    lab = unique(strcat(tc.region, {' '}, tc.band), 'stable');
+    V = nan(numel(lab), 2); Qv = V;
+    for k = 1:numel(lab)
+        for m = 1:2
+            i = strcmp(strcat(tc.region, {' '}, tc.band), lab{k}) & strcmp(tc.freq, out.comod.mod_names{m});
+            if any(i), V(k,m) = tc.value(i); Qv(k,m) = tc.p_corr(i); end
+        end
+    end
+    if size(V,1) == 1, V(2,:) = NaN; Qv(2,:) = NaN; end   % one row: barh would draw a single series
+    bh = barh(ax, V); bh(1).FaceColor = cLF; bh(2).FaceColor = cHF;
+    hold(ax, 'on');
+    for m = 1:2
+        k = find(Qv(:,m) < 0.05);
+        text(ax, max(V(k,m), 0), k + (m - 1.5)*0.3, ' *', 'FontSize', 11, 'FontWeight','bold', 'VerticalAlignment','middle');
+    end
+    set(ax, 'YTick', 1:numel(lab), 'YTickLabel', lab, 'YDir','reverse', 'FontSize', 8); ylim(ax, [0.4 numel(lab)+0.6]);
+    nmx = 'partial coherence given respiration'; if isempty(out.comod.cond_names), nmx = 'coherence (no respiration)'; end
+    xlabel(ax, [nmx ', minus null: LF (blue), HF (orange)']);
+    title(ax, 'Comodulation coherence (* = above the circular-shift null, corrected)', 'FontSize', 9); box(ax, 'off');
+else
+    % Strongest links: GC in LF and HF
+    [~, o] = sort([L.gc], 'descend'); top = L(o(1:min(8, numel(L))));
+    if numel(top) < 2, top = L(1:min(2, numel(L))); end
+    bh = barh(ax, [[top.lf]' [top.hf]'], 'stacked'); bh(1).FaceColor = cLF; bh(2).FaceColor = cHF;
+    set(ax, 'YTick', 1:numel(top), 'YTickLabel', arrayfun(@link_name, top, 'UniformOutput', false), 'YDir','reverse', 'FontSize', 8);
+    for k = 1:numel(top)
+        if strcmp(top(k).class,'direct'), text(ax, top(k).lf + top(k).hf, k, '  *', 'FontSize', 12, 'FontWeight','bold'); end
+    end
+    xlabel(ax, 'spectral GC: LF (blue) + HF (orange)');
+    title(ax, 'Strongest links (* = direct, after FDR)', 'FontSize', 9); box(ax, 'off');
 end
-xlabel(ax, 'spectral GC: LF (blue) + HF (orange)');
-title(ax, 'Strongest links (* = direct, after FDR)', 'FontSize', 9); box(ax, 'off');
 
 % Checks
 ax = axes(f, 'Position', [0.56 0.33 0.41 0.20]); axis(ax,'off');
-chk = {};
-if isempty(S.resp), chk(end+1,:) = {'Respiration', 'none', 'r'};
-else
-    v = max(out.resp_heart_coh); c = 'g'; if v < 0.5, c = 'y'; end; if v < 0.2, c = 'r'; end
-    chk(end+1,:) = {'Respiration tracks breathing', sprintf('HF coherence %.2f', v), c};
-end
-chk(end+1,:) = {'Residuals white', sprintf('%d of %d regions', sum(~bad), nr), ifelse(any(bad), 'y', 'g')};
-chk(end+1,:) = {'Samples per coefficient', sprintf('%.0f (>= 10)', min(spc)), ifelse(min(spc) < 10, 'r', 'g')};
-if isfield(S.cfa,'share_var') && ~isempty(S.cfa.share_var)
-    chk(end+1,:) = {'Cardiac field removed', sprintf('%s, median %.1f%%', S.cfa.method, 100*median(S.cfa.share_var)), 'g'};
-else
-    chk(end+1,:) = {'Cardiac field removed', 'no', 'y'};
-end
-chk(end+1,:) = {'Chance level', sprintf('%d tests: ~%.1f expected at p < .05', numel(L), 0.05*numel(L)), 'n'};
 cmap = struct('g', [0.2 0.65 0.3], 'y', [0.95 0.7 0.1], 'r', [0.85 0.2 0.2], 'n', [0.6 0.6 0.6]);
 for k = 1:size(chk,1)
     y = 1 - (k-0.5)/size(chk,1);
@@ -251,6 +237,46 @@ title(ax, 'Quality checks', 'FontSize', 9);
 annotation(f, 'textbox', [0.03 0.01 0.94 0.25], 'String', strcat([char(8226) ' '], lines(2:end)), ...
     'EdgeColor', 'none', 'FontSize', 9, 'Interpreter','none', 'VerticalAlignment','top');
 finish_figure(f)
+
+
+function lines = comod_lines(C)
+% Sentences on the comodulation coherence
+lines = {};
+t = C.table;
+e = strcmp(t.region, 'ECG channel');
+pc = t(strcmp(t.measure, 'PCOH') & ~e, :);
+lg = t(strcmp(t.measure, 'LAG') & ~e, :);
+nsig = sum(pc.p_corr < 0.05);
+cond = 'given respiration'; if isempty(C.cond_names), cond = 'no respiration to condition on'; end
+s = sprintf(['Strength (comodulation coherence of EEG power and the heart period, %s; %d segments of %g s): ' ...
+    '%d of %d region x band x LF/HF cells above the circular-shift null (p < .05 corrected)'], cond, C.K, C.seglen, nsig, height(pc));
+if nsig > 0
+    [~, i] = max(pc.value .* (pc.p_corr < 0.05));
+    l = lg(strcmp(lg.region, pc.region{i}) & strcmp(lg.band, pc.band{i}) & strcmp(lg.freq, pc.freq{i}), :);
+    s = sprintf('%s; strongest %s %s in %s (+%.3f over the null, p = %.3g corrected), %s', s, pc.region{i}, pc.band{i}, ...
+        pc.freq{i}, pc.value(i), pc.p_corr(i), lag_word(l));
+end
+lines{end+1} = [s '.'];
+if any(e)
+    ep = t(e & strcmp(t.measure, 'PCOH') & strcmp(t.freq, 'LF'), :);
+    el = t(e & strcmp(t.measure, 'LAG') & strcmp(t.freq, 'LF'), :);
+    [v, i] = max(ep.value);
+    lines{end+1} = sprintf(['ECG reference: the ECG channel''s own envelopes reach +%.2f over the null in LF (%s) at a lag of ' ...
+        '%.1f s; a cardiac signal leaking into the EEG would give EEG lags near that value.'], v, ep.band{i}, ...
+        el.value(strcmp(el.band, ep.band{i})));
+end
+lines{end+1} = ['A lag is temporal precedence, not causation: arousal, muscle tone or blood pressure reaching the cortex ' ...
+    'and the heart at different delays gives one too. The Granger model below tests direction given the other ' ...
+    'bands and respiration (when recorded).'];
+
+
+function w = lag_word(l)
+% An order only when the confidence interval of the lag excludes 0
+if isempty(l) || isnan(l.value), w = 'lag undefined'; return, end
+ci = sprintf('95%% CI %.1f to %.1f s', l.lo, l.hi);
+if ~(l.lo > 0 || l.hi < 0), w = sprintf('lag %+.1f s, %s (no clear order)', l.value, ci);
+elseif l.value > 0, w = sprintf('EEG power changing %.1f s before the heart period (%s)', l.value, ci);
+else, w = sprintf('the heart period changing %.1f s before EEG power (lag %s)', -l.value, ci); end
 
 
 function s = link_name(l)
@@ -284,12 +310,3 @@ plot(ax, [a(1) b(1)], [a(2) b(2)], ls, 'Color', col, 'LineWidth', lw);
 tri = [P2; base + wdt*n; base - wdt*n];
 tri = tri./sc;
 patch(ax, tri(:,1), tri(:,2), col, 'EdgeColor', col);
-
-
-function v = first(a, b)
-if isempty(a) || isnan(a(1)), v = b; else, v = a(1); end
-if isempty(v), v = NaN; end
-
-
-function o = ifelse(c, a, b)
-if c, o = a; else, o = b; end

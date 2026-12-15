@@ -380,8 +380,20 @@ if isfield(bb,'coupling')
     t = bb.coupling.table;
     g = strcmp(t.measure,'GC') & strcmp(t.model,'conditional') & strcmp(t.freq,'all');
     s = [s sprintf('    coupling: %d rows, conditional GC range [%.3g %.3g], %d with p < .05, orders %s, resp %s\n', ...
-        height(t), min(t.value(g)), max(t.value(g)), sum(t.p(g) < .05), mat2str([bb.coupling.models.order]), ...
+        height(t), min(t.value(g)), max(t.value(g)), sum(t.p(g) < .05), mat2str([bb.coupling.models.order_own]), ...
         bb.coupling.series.resp_source)];
+    if isfield(bb.coupling,'comod')
+        c = bb.coupling.comod.table; pc = strcmp(c.measure,'PCOH') & ~strcmp(c.region,'ECG channel');
+        s = [s sprintf('    comod: K %d x %g s, %d of %d PCOH rows p_corr < .05, max excess %.3g, resp %s\n', ...
+            bb.coupling.comod.K, bb.coupling.comod.seglen, sum(c.p_corr(pc) < .05), sum(pc), max(c.value(pc)), ...
+            strjoin(bb.coupling.comod.cond_names, '+'))];
+        f = view_coupling(EEG, [tempname '.html'], struct('show', false));      % the interactive page holds these results
+        x = fileread(f); j = extractBetween(x, '<script type="application/json" id="data">', '</script>'); D = jsondecode(j{1}); delete(f)
+        if numel(D.chans) ~= EEG.nbchan || numel(D.pcoh) ~= numel(bb.coupling.comod.band.pcoh), error('view_coupling: results missing from the page'); end
+        s = [s sprintf('    view: %d channels, %d links, %d checks\n', numel(D.chans), numel(D.links), numel(D.checks))];
+    elseif any(contains(bb.coupling.warnings, 'not computed'))
+        error('coupling: %s', bb.coupling.warnings{find(contains(bb.coupling.warnings, 'not computed'), 1)});
+    end
 end
 end
 

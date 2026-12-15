@@ -1,7 +1,7 @@
 % BRAINBEATS_MAIN_WINDOW - Main BrainBeats window (EEGLAB menu 'BrainBeats').
 %
 % Shows the dataset (or loads one, or the sample dataset), and selects the
-% analysis, the heart signal and channel(s), for HEP whether the measures are
+% analysis (HEP, features or brain-heart coupling), the heart signal and channel(s), for HEP whether the measures are
 % computed on the scalp channels, the independent components or both, and the
 % plots and saving. 'Next' opens the parameters of the analysis (GETPARAMS_GUI).
 %
@@ -37,8 +37,9 @@ end
 bbroot = fileparts(which('eegplugin_BrainBeats.m'));
 [bg, fg] = eeglab_colors();
 analyses = {'HEP, HRSP, HRPC: heartbeat-evoked potentials, spectral perturbations, phase consistency' ...
-    'EEG and heart-rate variability (HRV) features'};
-analysisKeys = {'hep' 'features'};
+    'EEG and heart-rate variability (HRV) features' ...
+    'Brain-heart coupling: EEG band power and the heart period, with respiration'};
+analysisKeys = {'hep' 'features' 'coupling'};
 heartTypes = {'ECG' 'PPG'};
 domains = {'Scalp channels' 'Independent components' 'Both'};
 
@@ -167,6 +168,11 @@ if isgraphics(f), delete(f); end
                 end
             case 2
                 s = 'HRV (time, frequency, nonlinear) and EEG (time, frequency, nonlinear) features of the continuous data.';
+            case 3
+                s = ['How EEG band power and the heart period fluctuate together (seconds to tens of seconds): ' ...
+                    'coherence and partial coherence per channel (respiration removed), and the direction per region ' ...
+                    '(Granger causality, total and direct, transfer entropy). Results open in an interactive view. ' ...
+                    'Needs several minutes of continuous data; a respiration channel (RESP) is used when there is one.'];
         end
         set(hInfo,'String',s);
     end

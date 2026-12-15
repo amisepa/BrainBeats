@@ -101,8 +101,37 @@ normalized ratios: not comparable across models with different variable sets. GC
   (ds003838), any q < .05 7 -> 4% and 10 -> 11%; real pairings 23.6 -> 22.8% and 8.0 ->
   7.6%; simulation 5.28 -> 5.22% (400), power unchanged (100% / 95-98%); 0-1% of equations
   still fail. Decisions changed in 0.7-1.9% of null tests, 1.3-5.6% of real ones.
+- Strength from comodulation coherence (2026-12-11), direction from the Granger model.
+  The model's COH, pCOH, DC and GPDC are gone: they averaged power over 4 bands and
+  depended on the model's variables. Comod: envelopes of every channel at 14 carriers
+  (2-28 Hz) and the heart period (middle of each interval) on a >= 4-Hz grid, Welch
+  coherence and partial coherence given respiration (signal, breath amplitude, breath
+  rate), lag from the phase slope, circular-shift null over the joined runs of clean data
+  (same segments as the real pairing, so the same K and bias). A shift within each run gave
+  short runs a single possible shift: p < .05 in 24.5% of the cells with EEG and heart of
+  different participants; over the joined runs 5.6%, any band p_corr < .05 in 5 of 74
+  recordings (real pairing 58 of 76; rerun 2026-12-14, 500 shifts). HMD (37 meditators): coupling robust to stamping, CFA removal and the
+  ECG reference; EEG power changes ~2 s before the heart period at 12-28 Hz, compatible
+  with a common arousal driver. The ECG envelopes are a reference (leakage at lag 0),
+  never a conditioning series: they follow the heart period and remove true coupling.
+  Unpublished as a whole (closest: Jurysta 2003, Schiecke 2014-16, Pardo-Rodriguez
+  2025): validate further before release.
+- Correction over tests (2026-12-14): largest z-score, with each shift standardized only by
+  shifts at least one segment away from it, as the real pairing is. Standardized with all
+  shifts, neighbors included, some channel passed in 24-64% of simulated recordings without
+  coupling; now 3-5% (4, 10, 15 min). This replaces the FDR, which let a region pass in 23%
+  of 4-min recordings (4-8% at 10-15 min) and had less power (weak link, 10 min: 40 vs 53%).
+- View (2026-12-14): view_coupling, one self-contained page per recording. Ring of channels
+  around the heart; strength and order from the comodulation, arrowheads from Granger,
+  hollow when the net direction does not reverse on reversed time.
+- Measures in the view (2026-12-14): a switch between coherence, partial coherence, total
+  and direct Granger, transfer entropy and respiration's influence, and a table of all of
+  them per region. Total coherence, total GC and TE got their own corrected p (p_corr over
+  the coherence tests; FDR per measure). The view opens in a MATLAB window (uihtml); the GUI
+  lists the coupling analysis.
 
 Comparators for the paper only, not shipped: MIC at 1 Hz and lag 0, SDG (Catrambone code),
 PCMI (order <= 3, circular-shift null per direction), pairwise GC.
 
-Python (Tigramite PCMCI+, IDTxl, MNE-Connectivity gc/gc_tr) goes to the python-port branch.
+Python: the brainbeats-python package (separate repository) ports the analysis and the view;
+Tigramite PCMCI+, IDTxl and MNE-Connectivity gc/gc_tr stay comparators.
