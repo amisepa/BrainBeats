@@ -46,6 +46,28 @@ headers of the test and validation scripts.
   band). Interactive page: view_coupling. Left: EMG control from the raw HMD
   files (the 15-28 Hz coupling may be muscle); does the model-based lag agree with Granger;
   the model's COH/PCOH/DC/GPDC are gone from the output (say so in the changelog at merge).
+- Family-wise rate of the direct links: in 125 no-link simulations (respiration driving alpha and
+  the heart), some direct GC passed the FDR in 12% of recordings, TE in 8% (per test 5.6% and
+  6.4%, as calibrated). Too few sims to tell from seed noise: run >= 1000 (Hermes job), and if
+  it holds, correct over the recording (max-statistic, as comod) instead of BH.
+- Python: brainbeats-python has the coupling port and view_coupling (same page); keep
+  view_coupling.html identical in both (test_view_coupling checks it).
+- Found by the Python port (2026-12-14), not yet checked here except the first two:
+  - Fixed in both: a region not modelled dropped its row from the residual checks, so the
+    report named the wrong regions (vertcat of empty ljungbox_p).
+  - Fixed in both (2026-12-15, coupling_data_summary): the report's 'Data' line and the view's
+    subtitle counted 2-Hz grid samples as heartbeats with coupling_grid 'uniform' (592 beats,
+    8.4 min for 4.7 min of data) and heart samples where the EEG is missing.
+  - compute_comod with an ECG channel: single-precision ECG envelopes appended to Y turn the
+    heart and respiration series to single (spectra off by ~1e-5): cast to double.
+  - A flat channel in its own region (coupling_regions 'channels', e.g. the reference):
+    log10(0) = -Inf drops respiration from every model; checks say 'median NaN%'.
+  - breaths() band-pass in transfer-function form is ill-conditioned at high sampling rates
+    (7e-4 at 2000 Hz vs second-order sections): use SOS.
+  - pop_run_coupling end-to-end parity waits for main's get_RR/clean_rr on the branch.
+- Not committed on the branch: tests/hmd_* (meditation cohort scripts behind the README's
+  meditation numbers) and tests/comod_review/ hold hard-coded local paths. Pass the data and
+  validation folders as arguments (as validate_coherence_breathing does), then commit them.
 
 ## v2.0: step-based redesign (decided 2026-11-06, own branch, after v1.8)
 - Steps instead of exclusive analyses: heart (beats, QA, RR cleaning, PPG transit), EEG
