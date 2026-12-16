@@ -163,6 +163,7 @@ end
 Do EEG power and the heart period rise and fall together at the slow time scales of heart rate variability, and which changes first? The coupling analysis (MATLAB R2022a or later) measures the strength per channel and EEG frequency (comodulation coherence, with respiration partialled out) and the direction per region and band (Granger causality and transfer entropy), with respiration from a belt, the ECG or the PPG.
 
 ```matlab
+EEG = pop_loadset('filename','sub-047_rest.set', 'filepath',sample);
 C = brainbeats_process(pop_select(EEG,'nochannel',{'PPG'}), 'analysis','coupling', ...
     'heart_signal','ecg', 'heart_channels',{'ECG'}, 'coupling_resp','ecg', 'clean_eeg',true, 'save',false);
 C.brainbeats.coupling.comod.table   % strength: per region, band, LF and HF

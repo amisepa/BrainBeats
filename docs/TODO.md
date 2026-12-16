@@ -3,7 +3,7 @@
 Open items only. What was done, with its numbers, is in CHANGELOG.md, docs/methods.md and the
 headers of the test and validation scripts.
 
-## Before the v1.7 release
+## v1.7 release (tagged 2026-12-16): left to do by hand
 - [ ] Click through the GUI in the MATLAB desktop (EEGLAB runs eeglab/plugins/BrainBeats, a
       clone: `git pull` there first after each push): 'BrainBeats' in the EEGLAB menu bar, main
       window (Load dataset / Sample dataset, analysis, heart channels and the '...' list,
@@ -11,22 +11,20 @@ headers of the test and validation scripts.
       removal options, PPG pulse arrival time options), and that the HEP output appears as a
       new dataset. Automated tests check the parameters and the history command but draw no
       window.
-- [ ] Regenerate the README figures (`tests/make_readme_figures`, ~15-20 min), look at them in
-      the MATLAB desktop, and commit them: they date from 2026-11-06 (the ECG plot still says
-      uV, now a.u.; HRV values from before the sub-sample beat times).
 - [ ] ASCENT 2.1 or later on the EEGLAB extension manager, under the name 'ASCENT': BrainBeats
       installs it from there for the fuzzy entropy and fractal dimension (it is only on GitHub
       now). Rename ASCENT's compute_psd first: BrainBeats 1.5-1.6 (1.5 is on the extension
       manager) has a compute_psd with another signature, and whichever comes first on the path
       breaks the other plugin.
-- [ ] Release: date in CHANGELOG.md, tag `eeglab_brainbeats_v1.7`, GitHub
-      release (zip), EEGLAB extension manager.
+- [ ] GitHub release of the tag `eeglab_brainbeats_v1.7` (zip), then the EEGLAB extension
+      manager (version 1.7 and the zip link).
 
 ## Brain-heart coupling (branch brain-heart, merged for v1.7 on 2026-12-16)
-- [ ] Family-wise rate of the direct links (running, 2026-12-16): in 125 no-link simulations
-      some direct GC passed the FDR in 12% of recordings, TE in 8% (per test 5.6% and 6.4%).
-      tests/sim_coupling_familywise.m, 1000 recordings; if it holds, correct over the
-      recording (max-statistic, as comod) instead of BH.
+- [ ] Transfer entropy is liberal family-wise: some TE link at q < .05 in 10.9% of 1000
+      no-link simulations (conditional GC 5.1%, so BH stays; tests/sim_coupling_familywise.m,
+      BrainBeats-validation/coupling_familywise/run1). The excess is in the extreme tail
+      (p = 1/1001 in 0.49% of tests), mostly heart -> alpha. Find why (respiration history in
+      the TE conditioning set? the shift null?) before reading TE links on their own.
 - [ ] The ds003838 cohort numbers in docs/methods.md section 3 and ds003838/coupling_cache
       were made with ASR in RAM-sized chunks (since fixed on main: the cleaned data changed
       between runs). Rebuild the cache and rerun the cohort before quoting them in a paper.
@@ -47,8 +45,7 @@ headers of the test and validation scripts.
       < 20 beats, and the PPG proxies are then left out (3 of 61 in ds003838).
 - [ ] A dataset with a belt and long recordings for the paper (MIT-BIH Polysomnographic, CAP
       sleep); a paced-breathing recording.
-- [ ] Python: pop_run_coupling end-to-end parity (needed main's get_RR/clean_rr on the
-      branch); keep view_coupling.html identical in both (test_view_coupling checks it).
+- [ ] Python: keep view_coupling.html identical in both (test_view_coupling checks it).
 
 ## v2.0: step-based redesign (decided 2026-11-06, own branch)
 - Steps instead of exclusive analyses: heart (beats, QA, RR cleaning, PPG transit), EEG

@@ -143,7 +143,7 @@ for r = 1:numel(runs)
                 EEG = pop_select(EEG,'nochannel',{'PPG'});
                 heart = {'heart_signal','ECG','heart_channels',{'ECG'}};
             else
-                heart = {'heart_signal','PPG','heart_channels',{'PPG'}};
+                heart = {'heart_signal','PPG','heart_channels',{'PPG'},'ppg_transit','auto'};
             end
             brainbeats_process(EEG,'analysis','hep',heart{:},'clean_eeg',true,'icamethod',1, ...
                 'hep_level','ics','hep_surrogates',100,'vis_cleaning',false,'vis_outputs',true,common{:});
