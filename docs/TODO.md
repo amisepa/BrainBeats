@@ -22,54 +22,35 @@ headers of the test and validation scripts.
 - [ ] Release: date in CHANGELOG.md, tag `eeglab_brainbeats_v1.7`, GitHub
       release (zip), EEGLAB extension manager.
 
-## v1.8: brain-heart coupling
-- Merge branch `brain-heart` (coupling replaces the experimental coherence analysis; plan in
-  docs/brain-heart-plan.md on that branch) after the v1.7 release, then the release check.
-- Conflicts to expect: brainbeats_process.m (help: main dropped 'asr_mem' and documents the
-  ASCENT features; the coupling section and history), clean_eeg.m (the branch renames
-  'coherence' to 'coupling' in the ASR branch; main replaced the RAM-sized ASR call there),
-  getparams_cmd.m ('asr_mem' now warns), README.md (restructured on 2026-11-15: a short
-  tutorial; method details in docs/methods.md, version history in CHANGELOG.md, so the
-  branch's coupling text goes there), docs/TODO.md, brainbeats_tutorial.m,
-  tests/run_tutorial_headless.m, tests/make_readme_figures.m. The branch calls none of the
-  renamed or removed functions (compute_psd, scrollplot, compute_fe, fractal_volatility).
-- The coupling cleaning gets main's fixed ASR chunks: the branch's cohort numbers and
-  ds003838/coupling_cache were made with RAM-sized chunks, which change the cleaned data
-  between runs. Rebuild the cache and rerun the cohort before quoting numbers.
-- From the HMD meditation run (2026-12-10, worklog 2026-12-10-coupling-meditation-depth): breath
-  amplitude and breathing rate per beat as respiration inputs (changed 9% of decisions); cap
-  'maxlag_white' to a fraction of the median run length; a muscle (EMG) input to check the
-  dominant beta -> heart link.
-- Comodulation coherence (compute_comod, uncommitted on brain-heart; worklogs 2026-12-11 and 2026-12-14): now
-  the strength measure of the coupling mode, with the VARX Granger model for direction. Null
-  calibrated on HMD with mismatched participants (5.6%; corrected, 7% of recordings with any
-  band). Interactive page: view_coupling. Left: EMG control from the raw HMD
-  files (the 15-28 Hz coupling may be muscle); does the model-based lag agree with Granger;
-  the model's COH/PCOH/DC/GPDC are gone from the output (say so in the changelog at merge).
-- Family-wise rate of the direct links: in 125 no-link simulations (respiration driving alpha and
-  the heart), some direct GC passed the FDR in 12% of recordings, TE in 8% (per test 5.6% and
-  6.4%, as calibrated). Too few sims to tell from seed noise: run >= 1000 (Hermes job), and if
-  it holds, correct over the recording (max-statistic, as comod) instead of BH.
-- Python: brainbeats-python has the coupling port and view_coupling (same page); keep
-  view_coupling.html identical in both (test_view_coupling checks it).
-- Found by the Python port (2026-12-14), not yet checked here except the first two:
-  - Fixed in both: a region not modelled dropped its row from the residual checks, so the
-    report named the wrong regions (vertcat of empty ljungbox_p).
-  - Fixed in both (2026-12-15, coupling_data_summary): the report's 'Data' line and the view's
-    subtitle counted 2-Hz grid samples as heartbeats with coupling_grid 'uniform' (592 beats,
-    8.4 min for 4.7 min of data) and heart samples where the EEG is missing.
-  - compute_comod with an ECG channel: single-precision ECG envelopes appended to Y turn the
-    heart and respiration series to single (spectra off by ~1e-5): cast to double.
-  - A flat channel in its own region (coupling_regions 'channels', e.g. the reference):
-    log10(0) = -Inf drops respiration from every model; checks say 'median NaN%'.
-  - breaths() band-pass in transfer-function form is ill-conditioned at high sampling rates
-    (7e-4 at 2000 Hz vs second-order sections): use SOS.
-  - pop_run_coupling end-to-end parity waits for main's get_RR/clean_rr on the branch.
-- Not committed on the branch: tests/hmd_* (meditation cohort scripts behind the README's
-  meditation numbers) and tests/comod_review/ hold hard-coded local paths. Pass the data and
-  validation folders as arguments (as validate_coherence_breathing does), then commit them.
+## Brain-heart coupling (branch brain-heart, merged for v1.7 on 2026-12-16)
+- [ ] Family-wise rate of the direct links (running, 2026-12-16): in 125 no-link simulations
+      some direct GC passed the FDR in 12% of recordings, TE in 8% (per test 5.6% and 6.4%).
+      tests/sim_coupling_familywise.m, 1000 recordings; if it holds, correct over the
+      recording (max-statistic, as comod) instead of BH.
+- [ ] The ds003838 cohort numbers in docs/methods.md section 3 and ds003838/coupling_cache
+      were made with ASR in RAM-sized chunks (since fixed on main: the cleaned data changed
+      between runs). Rebuild the cache and rerun the cohort before quoting them in a paper.
+- [ ] From the HMD meditation run (worklog 2026-12-10-coupling-meditation-depth): breath
+      amplitude and breathing rate per beat as respiration inputs of the Granger model
+      (changed 9% of decisions; compute_comod already uses them); cap 'maxlag_white' to a
+      fraction of the median run length; a muscle (EMG) input to check the dominant beta ->
+      heart link (the 15-28 Hz comodulation may be muscle too).
+- [ ] Does the comodulation lag agree with the Granger direction (HMD)?
+- [ ] Still ~1 point above 5% in places on real nulls: an FDR-significant link in 11% of the
+      ds003838 null models (4% in the belt dataset); 6.5% on HEP-NF swaps with each segment
+      cut in two. Watch it in the paper's null.
+- [ ] Respiratory phase inputs ('resp_phase' in get_coupling_series): helped EEG -> heart
+      calibration in simulation only; test on the belt dataset before exposing it.
+- [ ] Belt-dataset heart residuals are heavy-tailed (kurtosis ~14 vs ~4 in ds003838):
+      artifacts in its RR series (cached before the adaptive ectopic rule)?
+- [ ] Interpolate single missed PPG pulses: scattered misses break the PPG series into pieces
+      < 20 beats, and the PPG proxies are then left out (3 of 61 in ds003838).
+- [ ] A dataset with a belt and long recordings for the paper (MIT-BIH Polysomnographic, CAP
+      sleep); a paced-breathing recording.
+- [ ] Python: pop_run_coupling end-to-end parity (needed main's get_RR/clean_rr on the
+      branch); keep view_coupling.html identical in both (test_view_coupling checks it).
 
-## v2.0: step-based redesign (decided 2026-11-06, own branch, after v1.8)
+## v2.0: step-based redesign (decided 2026-11-06, own branch)
 - Steps instead of exclusive analyses: heart (beats, QA, RR cleaning, PPG transit), EEG
   cleaning, optional heart-component removal, then any subset of measures (HEP with
   HRSP/HRPC and surrogates, HRV features, EEG features, coupling) in one run. 'measures' key;
@@ -123,7 +104,7 @@ headers of the test and validation scripts.
   an HRV cross-check, and a table of outputs changed since v1.4.
 - Rest vs task check on PhysioNet eegmat ("EEG During Mental Arithmetic Tasks", Zyma et al.
   2019; 36 subjects, 19-ch EEG + 1-lead ECG at 500 Hz, rest and arithmetic): HRV, HEP and the
-  v1.8 coupling on a contrast with a known heart-rate change. Used by Saibene et al. 2026
+  coupling on a contrast with a known heart-rate change. Used by Saibene et al. 2026
   (Front Netw Physiol, doi:10.3389/fnetp.2026.1930070) for PCMI brain-heart directionality;
   PCMI itself not adopted (no surrogates, no code; the MVAR DTF/PDC already gives direction).
 - 'individualized' EEG bands: only alpha is individualized.

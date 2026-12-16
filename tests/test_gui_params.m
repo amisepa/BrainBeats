@@ -38,6 +38,8 @@ cases = {
     {'hep','ppg','PPG','both'}
     {'features','ecg','ECG',''}
     {'features','ppg','PPG',''}
+    {'coupling','ecg','ECG',''}
+    {'coupling','ppg','PPG',''}
     };
 for c = 1:numel(cases)
     P = run_gui(EEG, base, cases{c});
@@ -50,6 +52,11 @@ for c = 1:numel(cases)
         if strcmp(P.heart_signal,'ppg'), assert(strcmp(P.ppg_transit,'off') && strcmp(P.ppg_detect_mode,'valleys')); end
     else
         assert(P.highpass == 1 && P.lowpass == 40 && P.asr_cutoff == 30)
+    end
+    if strcmp(P.analysis,'coupling')
+        assert(strcmp(P.coupling_resp,'auto') && strcmp(P.coupling_regions,'auto') && strcmp(P.coupling_cfa,'evoked'))
+        assert(P.coupling_window == 300 && P.coupling_nboot == 200 && P.coupling_comod && P.coupling_comod_nnull == 500)
+        assert(isequal(P.coupling_bands, [1 4; 4 8; 8 13; 13 30]) && strcmp(P.coupling_grid,'beat') && ~isfield(P,'coupling_resp_mode'))
     end
     fprintf('OK: %s / %s %s\n', cases{c}{[1 2 4]});
 end
@@ -71,7 +78,25 @@ for k = 2:6
     P = run_gui(EEG, base, {'hep','ecg','ECG','channels'});
     assert(strcmp(P.heart_removal, removalKeys{k}), 'GUI heart removal %d gave %s', k, P.heart_removal)
 end
-fprintf('OK: non-default choices, cleaning off\n');
+setappdata(0,'inputgui_override',struct('coupling_resp_mode',2,'coupling_resp','RESP','coupling_regions',3,'coupling_cfa',4,'coupling_comod',0,'coupling_nboot','0'));
+P = run_gui(EEG, base, {'coupling','ecg','ECG',''});
+assert(strcmp(P.coupling_resp,'RESP') && strcmp(P.coupling_regions,'channels') && strcmp(P.coupling_cfa,'none') && ~P.coupling_comod && P.coupling_nboot == 0)
+setappdata(0,'inputgui_override',struct('coupling_resp_mode',3));
+P = run_gui(EEG, base, {'coupling','ppg','PPG',''});
+assert(strcmp(P.coupling_resp,'ppg'), 'PPG: the third respiration item must be the PPG (no ECG item)')
+for bad = {{'coupling_comod_nnull','abc','circular shifts'}, {'coupling_comod_nnull','100.5','circular shifts'}, ...
+        {'coupling_nboot','x','bootstrap'}, {'coupling_window','','positive number'}}
+    setappdata(0,'inputgui_override',struct(bad{1}{1},bad{1}{2}));
+    msg = '';
+    try
+        run_gui(EEG, base, {'coupling','ecg','ECG',''});
+    catch ME
+        msg = ME.message;
+    end
+    assert(contains(msg,bad{1}{3}), '%s = ''%s'' was accepted', bad{1}{1}, bad{1}{2})
+end
+setappdata(0,'inputgui_override',struct());
+fprintf('OK: non-default choices, cleaning off, coupling options\n');
 
 % 3. PPG without ECG: no shift unless chosen (a delay, the default, the EEG)
 setappdata(0,'inputgui_override',struct());

@@ -19,6 +19,11 @@ results and the date they were obtained). Run them from this folder, with EEGLAB
 | `test_fuzzy_fractal.m` | Fuzzy entropy and fractal dimension from ASCENT (values, warnings, NaN without ASCENT) | seconds |
 | `test_hrv_coherence.m` | Heart rhythm coherence: one window against a direct DFT, pure rhythms at 0.05-0.25 Hz at 60 and 90 bpm, invariance to amplitude, rise with the share of the rhythm, two rhythms, rhythms just outside and just inside 0.04-0.26 Hz, short recordings, gaps (left as they are or filled by clean_rr), NaN intervals, constant NN | seconds |
 | `test_features_synthetic.m` | HRV and EEG features against synthetic data with known values, and through the whole 'features' pipeline from a synthetic ECG | ~1 min |
+| `test_comod.m` | Comodulation coherence (COMPUTE_COMOD) against planted links with known lags, a common respiratory drive, one link among 32 tests, flat channels and gaps | ~1 min |
+| `test_comod_null.m` | Its circular-shift null on 40 simulated recordings without coupling, cut into short runs | ~2 min |
+| `test_coupling_engine.m` | The VAR engine of the coupling (fit, orders, state-space Granger causality, spectra, simulation) against long regressions and known models | ~2 min |
+| `test_coupling_stats.m` | Calibration of COMPUTE_COUPLING's tests on simulated 2-Hz series with a known structure | ~5 min |
+| `test_coupling_sim.m` | The whole coupling analysis on simulated EEG, ECG and respiration (SIM_BRAINHEART): rejection rates without a link, planted directions detected | ~10 min (20 recordings) |
 | `make_readme_figures.m` | Regenerates the README figures (`figures/`) from the sample data (`'coherence'`: the heart rhythm coherence figure, ~30 s) | ~15 min |
 
 ## Validation (numbers quoted in the README and in function help)
@@ -44,6 +49,10 @@ Most need the ds003838 recordings prepared by `prep_ds003838.m` (OpenNeuro, not 
 | `sim_hep_fwer.m` | False positives and power of the HEP surrogate statistics |
 | `sim_surrogate_reference.m`, `check_surrogate_reference.m` | Reference of the surrogate test (simulation, real recordings) |
 | `sim_cfa_drift.m` | Sensitivity of the QRS-map change test |
+| `sim_coupling_familywise.m` | Family-wise rate of the direct brain-heart links (any link at q < .05 in a recording) on simulated recordings without a link, and their power with one; resumable, one file per recording (~70 s each) |
+| `cache_coupling_data.m`, `cohort_coupling.m`, `summarize_cohort_coupling.m` | Coupling of the ds003838 cohort under several analysis variants (respiration proxies, cardiac field options, PPG), and the real-data null with recordings paired at random |
+| `hmd_coupling_*.m`, `hmd_comod*.m` | Coupling and comodulation coherence on the HMD meditation recordings (ds008836, ECG and respiration belt): real pairing, participants mismatched as a null, confound checks, depth of meditation. Data folder in `BB_HMD_DATA`, results in BrainBeats-validation (`hmd_paths.m`) |
+| `comod_review/` | Checks of the comodulation coherence made for its review (lag sign with a pure delay, null bias with slow drifts, variants on HMD recordings) |
 
 ## Beats detected elsewhere ('rr' mode), Muse 2 data in `data/`
 `check_alignment.m`, `check_drift.m` (timestamps of the Muse EEG, optics and beat
@@ -53,5 +62,6 @@ from the Muse beats vs BrainBeats PPG detection; figures in `figures/`).
 ## Helpers
 `highpass_eeg.m` (high-passed copy of a test dataset), `prep_ds003838.m` (the ds003838
 recordings used above), `prep_sampledata.m` (how `sample_data/dataset.set` was built),
-`prep_sample_coherence.m` (how `sample_data/sub-022_ses-2_meditation.set` was built from
+`sim_brainheart.m` (simulated EEG, ECG and respiration with a known coupling), `sim_comod.m`
+(ground truth of the comodulation coherence), `prep_sample_coherence.m` (how `sample_data/sub-022_ses-2_meditation.set` was built from
 ds008836).

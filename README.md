@@ -9,13 +9,14 @@ BrainBeats is an EEGLAB plugin to analyze EEG together with an ECG or PPG record
 
 1. **Heartbeat-locked EEG**: heartbeat-evoked potentials (HEP), with their time-frequency power (HRSP) and phase consistency (HRPC), on channels or independent components, tested against surrogate heartbeats, with the heart's own electrical artifact measured.
 2. **Heart rate variability (HRV) and EEG features** in the time, frequency and nonlinear domains, with heart rhythm coherence and alpha asymmetry.
+3. **Brain-heart coupling** between the slow fluctuations of EEG power and the heart period, with respiration as a confound: how strong (comodulation coherence, with respiration partialled out), at what delay, and which way (Granger causality, transfer entropy), directly or through respiration.
 
 <p align="center" width="100%">
   <img width="90%" alt="BrainBeats overview on real recordings: EEG with ECG or PPG; heartbeats and EEG preprocessing; heartbeats marked in the EEG, epochs and their average (HEP), HRSP, HRPC and independent components; the baseline as a regressor; surrogate heartbeats, heart artifact and PPG checks; HRV and EEG features" src="figures/overview.png">
 </p>
 <p align="center"><em>What BrainBeats does, on real recordings (click to enlarge). The heartbeat-locked panels show one recording picked for its clear HEP, not a group result; how the figure is made: <a href="docs/overview/make/README.md">docs/overview</a>.</em></p>
 
-<sub>ASR: artifact subspace reconstruction. GEDAI: generalized eigenvalue de-artifacting instrument. HRPC: heartbeat-related phase consistency. HRSP: heartbeat-related spectral perturbation. ICA: independent component analysis. NN: normal-to-normal (cleaned) inter-beat intervals. PPC: pairwise phase consistency. PRSA: phase-rectified signal averaging. REST: reference electrode standardization technique. SSP: signal-space projection.</sub>
+<sub>ASR: artifact subspace reconstruction. GEDAI: generalized eigenvalue de-artifacting instrument. GC: Granger causality. HF, LF: high- (0.15-0.4 Hz) and low-frequency (0.04-0.15 Hz) heart rate variability. HRPC: heartbeat-related phase consistency. HRSP: heartbeat-related spectral perturbation. ICA: independent component analysis. NN: normal-to-normal (cleaned) inter-beat intervals. PPC: pairwise phase consistency. PRSA: phase-rectified signal averaging. REST: reference electrode standardization technique. SSP: signal-space projection.</sub>
 
 
 ## Installation
@@ -157,9 +158,28 @@ end
 </p>
 <p align="center"><em>At rest, the heart rate follows fast, irregular breathing (coherence score 1.82). With one breath every 11 s, it becomes a regular wave at the breathing frequency (5.65, at 0.092 Hz). Bottom: the score of each 64-s window, every 5 s (logarithmic).</em></p>
 
+### 6. Brain-heart coupling
+
+Do EEG power and the heart period rise and fall together at the slow time scales of heart rate variability, and which changes first? The coupling analysis (MATLAB R2022a or later) measures the strength per channel and EEG frequency (comodulation coherence, with respiration partialled out) and the direction per region and band (Granger causality and transfer entropy), with respiration from a belt, the ECG or the PPG.
+
+```matlab
+C = brainbeats_process(pop_select(EEG,'nochannel',{'PPG'}), 'analysis','coupling', ...
+    'heart_signal','ecg', 'heart_channels',{'ECG'}, 'coupling_resp','ecg', 'clean_eeg',true, 'save',false);
+C.brainbeats.coupling.comod.table   % strength: per region, band, LF and HF
+C.brainbeats.coupling.table         % direction: per region, band and direction
+view_coupling(C)                    % interactive view of all measures
+```
+
+<p align="center" width="100%">
+  <img width="90%" alt="Brain-heart coupling report" src="figures/coupling_report.png">
+</p>
+<p align="center"><em>Coupling report of sub-047 (resting state, respiration from the ECG): the links per region and their tests, the comodulation coherence per band, the strongest links and the quality checks.</em></p>
+
+The measures, their tests and their validation on simulated and real recordings: [docs/methods.md](docs/methods.md#3-brain-heart-coupling).
+
 ### Outputs
 
-- Everything is in `EEG.brainbeats` (or `HEP.brainbeats`): parameters, heartbeats and their quality, features, HEP, HRSP, HRPC, surrogate statistics, QRS map, and values of each heartbeat before its QRS for group-level models.
+- Everything is in `EEG.brainbeats` (or `HEP.brainbeats`): parameters, heartbeats and their quality, features, HEP, HRSP, HRPC, surrogate statistics, brain-heart coupling, QRS map, and values of each heartbeat before its QRS for group-level models.
 - With `'save'` (on by default), the results are saved next to the input file.
 - After a run from the window, `eegh` gives the equivalent command line.
 
@@ -178,8 +198,10 @@ end
 **HRV and EEG features**
 - Fuzzy entropy (`HRV.nonlinear.FE`, `EEG.nonlinear.FE`) changed in v1.7 (now from ASCENT): do not pool it with values from older versions.
 
-**Brain-heart coherence** (`'analysis','coherence'`, command line only)
-- Experimental: do not interpret it. It is not heart rhythm coherence, which is an HRV feature.
+**Brain-heart coupling** (`'analysis','coupling'`, section 6)
+- A direction from scalp data can come from a third, unrecorded source that reaches the heart and the cortex at different delays (arousal, scalp muscle activity): read "precedes", not "drives". Beta-band links can be muscle activity.
+- Without a respiration channel, HF coupling may be the respiratory drive of both. Respiration derived from the ECG or the PPG removes only part of it.
+- It replaces the experimental brain-heart coherence of earlier versions (`'coherence'` now runs the coupling). It is not heart rhythm coherence, which is an HRV feature.
 
 
 ## Documentation

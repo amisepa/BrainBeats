@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brain-heart coupling</title>
+<style>
+:root{color-scheme:light;--page:#f6f6f4;--card:#ffffff;--ink:#191919;--ink2:#5c5c5c;--ink3:#757575;--line:#e3e3e0;--line2:#c4c4c0;
+--eeg:#2a78d6;--heart:#eb6834;--none:#8b8b88;--idle:#d3d3cf;--organ:#c93a3c;--sel:#eceff4;--good:#0a8a1c;--warn:#9a6a00;--bad:#c32f30}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--page:#101011;--card:#191919;--ink:#efefef;--ink2:#acacac;--ink3:#8e8e8e;--line:#2d2d2e;--line2:#4a4a4b;
+--eeg:#3987e5;--heart:#d95926;--none:#8b8b88;--idle:#3d3d3e;--organ:#d9494b;--sel:#272a30;--good:#3fc455;--warn:#f0b73a;--bad:#f07172}}
+:root[data-theme=dark]{color-scheme:dark;--page:#101011;--card:#191919;--ink:#efefef;--ink2:#acacac;--ink3:#8e8e8e;--line:#2d2d2e;--line2:#4a4a4b;
+--eeg:#3987e5;--heart:#d95926;--none:#8b8b88;--idle:#3d3d3e;--organ:#d9494b;--sel:#272a30;--good:#3fc455;--warn:#f0b73a;--bad:#f07172}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",Helvetica,Arial,sans-serif}
+main{max-width:1200px;margin:0 auto;padding:24px 20px 48px}
+h1{font-size:22px;font-weight:600;margin:0;line-height:1.3}
+h2{font-size:15px;font-weight:600;margin:0 0 8px}
+p{margin:0 0 8px}
+.sub{color:var(--ink2);font-size:13px;margin:2px 0 0}
+header{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;margin-bottom:16px}
+.tools{display:flex;gap:8px;flex-shrink:0}
+button{font:inherit;font-size:13px;color:var(--ink);background:var(--card);border:1px solid var(--line2);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--ink3)}
+button:focus-visible,[tabindex]:focus-visible,summary:focus-visible{outline:2px solid var(--eeg);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 24px;margin-bottom:14px}
+.grp{display:flex;align-items:center;gap:8px}
+.grp>span{font-size:13px;color:var(--ink2)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:7px;overflow:hidden;background:var(--card)}
+.seg button{border:0;border-radius:0;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.seg button:disabled{color:var(--ink3);opacity:.55;cursor:default}
+.what{font-size:13.5px;color:var(--ink2);margin:0 0 14px;max-width:95ch;min-height:1.5em}
+.cmp td,.cmp th{text-align:center;padding:4px 5px}.cmp th:first-child,.cmp td:first-child,.cmp td:last-child,.cmp th:last-child{text-align:left}
+.cmp td:last-child{white-space:normal;min-width:300px;color:var(--ink2)}
+.cmp button{border-color:transparent;background:none;padding:3px 5px;width:100%;color:var(--ink3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.cmp button:hover{background:var(--sel)}.cmp button.s{color:var(--ink);font-weight:600}.cmp button[aria-pressed=true]{border-color:var(--ink)}
+.cmp i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;border:1.5px solid transparent}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:14px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.col{display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr)}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{font-family:system-ui,"Segoe UI",Helvetica,Arial,sans-serif}
+#plot{touch-action:manipulation}
+.node{cursor:pointer}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--ink2);border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend svg{width:34px;height:12px;flex:none}
+.take{font-size:15.5px;line-height:1.5}
+.take+.take{margin-top:8px}
+.small{font-size:13px;color:var(--ink2)}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px;margin:0 0 8px}
+.dl dt{color:var(--ink2)}.dl dd{margin:0;font-variant-numeric:tabular-nums}
+.thumbs{display:grid;gap:8px 10px;align-items:center}
+.thumbs .h{font-size:12.5px;color:var(--ink2);text-align:center}
+.thumbs .r{font-size:12.5px;color:var(--ink2)}
+.thumb{padding:6px;background:none;border:1px solid transparent;border-radius:8px;width:100%}
+.thumb:hover{background:var(--sel)}
+.thumb[aria-pressed=true]{border-color:var(--ink)}
+.thumb svg{max-width:92px;margin:0 auto}
+.thumb b{display:block;font-size:12px;font-weight:400;color:var(--ink2);margin-top:2px}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 20px;margin:0;padding:0;list-style:none;font-size:13px}
+.checks li{display:flex;gap:8px}
+.checks i{font-style:normal;font-weight:600;flex:none;width:62px}
+details{margin-top:14px}
+summary{cursor:pointer;font-size:14px;font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:13px;width:100%;margin-top:10px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:5px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--ink2)}
+th:first-child,td:first-child{text-align:left}
+tr.s td:first-child{font-weight:600}
+#tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.45;max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,.14);opacity:0;z-index:5}
+#tip b{font-size:13.5px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}header{flex-direction:column}}
+@media (prefers-reduced-motion:no-preference){.node,.lab{transition:transform .45s ease}.links{transition:opacity .3s}}
+@media print{.tools,.bar{display:none}body{background:#fff}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1 id="title">Brain-heart coupling</h1><p class="sub" id="sub"></p></div>
+  <div class="tools"><button id="save">Save figure</button><button id="theme">Dark</button></div>
+</header>
+<div class="bar" style="margin-bottom:8px">
+  <div class="grp" style="flex-wrap:wrap"><span>Measure</span><div class="seg" id="bQ1" role="group" aria-label="Strength, per channel"></div><div class="seg" id="bQ2" role="group" aria-label="Direction, per region"></div></div>
+</div>
+<p class="what" id="what" aria-live="polite"></p>
+<div class="bar">
+  <div class="grp"><span id="lb">EEG power</span><div class="seg" id="bBand" role="group" aria-labelledby="lb"></div></div>
+  <div class="grp"><span id="lm">Heart rhythm</span><div class="seg" id="bMod" role="group" aria-labelledby="lm"></div></div>
+  <div class="grp" id="gView"><span id="lv">Layout</span><div class="seg" id="bView" role="group" aria-labelledby="lv"></div></div>
+</div>
+<div class="grid">
+  <div class="col">
+  <section class="card">
+    <svg id="plot" viewBox="0 0 720 660" role="group" aria-label="EEG channels around the heart"></svg>
+    <div class="legend" id="legend"></div>
+  </section>
+  </div>
+  <div class="col">
+    <section class="card" aria-live="polite"><h2 id="takeH"></h2><div id="take"></div></section>
+    <section class="card"><h2 id="chH"></h2><dl class="dl" id="chD"></dl><svg id="spec" viewBox="0 0 320 176" role="img" aria-label="Coherence at each speed of fluctuation"></svg>
+      <p class="small" id="specK" style="margin:8px 0 0"></p></section>
+  </div>
+</div>
+<section class="card" style="margin-top:14px"><h2 id="cmpH"></h2><div class="scroll"><table class="cmp" id="cmp"></table></div><p class="small" id="cmpK" style="margin:8px 0 0"></p></section>
+<section class="card" style="margin-top:14px"><h2 id="thH"></h2><div class="scroll"><div class="thumbs" id="thumbs"></div></div></section>
+<section class="card" style="margin-top:14px"><h2>Quality of this recording</h2><ul class="checks" id="checks"></ul>
+  <details><summary>Report</summary><ul class="small" id="report" style="margin:8px 0 0;padding-left:18px"></ul></details>
+  <details><summary>Values of the selected view</summary><div class="scroll"><table id="table"></table></div></details>
+</section>
+</main>
+<div id="tip" role="status"></div>
+<script type="application/json" id="data">__BRAINBEATS_DATA__</script>
+<script>
+'use strict';
+const D = JSON.parse(document.getElementById('data').textContent);
+const arr = x => x == null ? [] : [].concat(x);
+const NS = 'http://www.w3.org/2000/svg', $ = id => document.getElementById(id);
+const el = (t, a, p, txt) => { const e = document.createElementNS(NS, t); for (const k in a) if (a[k] != null) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; if (p) p.appendChild(e); return e; };
+const ht = (t, p, txt, c) => { const e = document.createElement(t); if (txt != null) e.textContent = txt; if (c) e.className = c; if (p) p.appendChild(e); return e; };
+const ok = v => v != null && isFinite(v), nz = (v, d) => v == null ? d : v, f2 = v => ok(v) ? v.toFixed(Math.abs(v) < 0.1 ? 3 : 2) : 'n/a', f1 = v => ok(v) ? v.toFixed(1).replace(/^-(0\.0)$/, '$1') : 'n/a';
+const pf = p => !ok(p) ? 'n/a' : p < 0.001 ? '< .001' : p.toFixed(3).replace(/^0/, '');
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+const bands = arr(D.bands), mods = arr(D.mods), chans = arr(D.chans), regions = arr(D.regions), f = arr(D.f);
+const nC = chans.length, nB = bands.length, nM = mods.length, nF = f.length;
+const modF = arr(D.mod_bands), modOf = m => [modF[m], modF[m + nM]];          // column-major, as in MATLAB
+const raw = {}; for (const k of ['pcoh', 'coh', 'p', 'lag', 'lo', 'hi', 'cp', 'clag', 'clo', 'chi']) { const a = arr(D[k]); raw[k] = (c, b, m) => a[c + nC * (b + nB * m)]; }
+const sp = {}; for (const k of ['s_pcoh', 's_coh', 's_null', 's_cnull']) { const a = arr(D[k]); sp[k] = (c, b) => Array.from({length: nF}, (_, i) => a[c + nC * (b + nB * i)]); }
+const reg = arr(D.chan_region).map(r => r - 1), X = arr(D.x), Y = arr(D.y), hasPos = X.length === nC && X.every(ok);
+const links = arr(D.links), tabl = arr(D.region_table), rlinks = arr(D.resp_links);
+const SIG = 0.05;
+const ARROW = '\u2192';
+// Measures. Strength: one value per channel. Direction: one link per region and direction
+const MEAS = {
+  coh: {g: 1, lab: 'coherence', what: 'How much EEG power and the heart period rise and fall together, whatever the reason: a direct link, or breathing moving both.'},
+  pcoh: {g: 1, lab: 'partial coherence', what: 'How much EEG power and the heart period rise and fall together after removing what respiration explains in both.'},
+  pair: {g: 2, lab: 'Granger, total', what: 'Does the past of one signal help predict the other? Nothing else is accounted for, so this holds the direct links and those that go through respiration or other EEG bands.'},
+  gc: {g: 2, lab: 'Granger, direct', what: 'The same prediction after accounting for ' + (D.resp ? 'respiration and ' : '') + 'the other EEG bands: what is left is direct, or comes from something that was not recorded.'},
+  te: {g: 2, lab: 'transfer entropy', what: 'As direct Granger, but computed on ranks, so extreme values and skewed amplitudes weigh less. It tests all speeds together.'},
+  resp: {g: 2, lab: 'respiration', what: 'What respiration predicts in each EEG region and in the heart period: the common driver that the partial and direct measures remove. It tests all speeds together.'}};
+if (!D.resp) { delete MEAS.resp; delete MEAS.pcoh; }
+if (!links.length) for (const k of ['pair', 'gc', 'te', 'resp']) delete MEAS[k];
+const FIELD = {pcoh: {v: 'pcoh', p: 'p', lag: 'lag', lo: 'lo', hi: 'hi'}, coh: {v: 'coh', p: 'cp', lag: 'clag', lo: 'clo', hi: 'chi'}};
+const st = {q: D.resp ? 'pcoh' : 'coh', b: 0, m: 0, view: 'ring', c: 0}, isDir = () => MEAS[st.q].g === 2;
+const sk = () => isDir() ? (D.resp ? 'pcoh' : 'coh') : st.q;                  // strength measure in use
+const at = (x, c, b, m, k) => raw[FIELD[k || sk()][x]](c, b, m);
+const isSig = (c, b, m, k) => { const p = at('p', c, b, m, k); return ok(p) && p < SIG && at('v', c, b, m, k) > 0; };
+const order = (c, b, m) => m < 0 ? 0 : at('lo', c, b, m) > 0 ? 1 : ok(at('hi', c, b, m)) && at('hi', c, b, m) < 0 ? -1 : 0;
+const nSig = (b, m, k) => { let n = 0; for (let c = 0; c < nC; c++) n += isSig(c, b, m, k); return n; };
+const modLab = m => m < 0 ? 'all speeds' : mods[m] === 'LF' ? 'LF, slow' : mods[m] === 'HF' ? 'HF, breathing' : mods[m];
+const modSp = m => mods[m] === 'LF' ? 'slow' : mods[m] === 'HF' ? 'breathing-rate' : mods[m];
+const period = m => { const [a, b] = modOf(m); return Math.round(1 / b * 10) / 10 + ' to ' + Math.round(1 / a * 10) / 10 + ' s'; };
+let vmax = 1e-6;                                                                // one scale: the two coherences compare
+for (const k of Object.keys(FIELD)) for (let c = 0; c < nC; c++) for (let b = 0; b < nB; b++) for (let m = 0; m < nM; m++) { const v = at('v', c, b, m, k); if (v > vmax) vmax = v; }
+
+// Directed links: value, corrected p, state (2 corrected, 1 uncorrected only, 0 none)
+const rowOf = (r, b, m, k) => tabl.find(t => t.region === regions[r] && t.band === bands[b] && t.freq === mods[m] && t.measure === (k || sk()).toUpperCase());
+const linkOf = (r, b, d) => links.find(l => l.region === regions[r] && l.band === bands[b] && l.dir === d);
+const nResp = Math.max(1, rlinks.length), hasRhythm = k => MEAS[k].g === 1 || k === 'pair' || k === 'gc';
+function dlink(r, b, d, k, m) {
+  if (k === 'resp') {
+    const l = d === 1 ? rlinks.find(x => x.region === regions[r] && x.band === bands[b]) : null; if (!l) return null;
+    const q = Math.min(1, l.p * nResp); return {v: l.gc, p: l.p, q, s: q < SIG ? 2 : l.p < SIG ? 1 : 0, okRev: true};
+  }
+  const l = linkOf(r, b, d), F = m < 0 ? '' : mods[m].toLowerCase(); if (!l) return null;
+  const [v, q, p] = k === 'te' ? [l.te, l.q_te, l.p_te] : k === 'pair' ? [F ? l['pair_' + F] : l.pair, l.q_pair, l.p_pair] : [F ? l[F] : l.gc, l.q, l.p];
+  return {v, q, p, s: ok(q) && q < SIG ? 2 : ok(p) && p < SIG ? 1 : 0, okRev: k !== 'gc' || l.trgc_ok};
+}
+const dmax = {};
+for (const k of ['pair', 'gc', 'te', 'resp']) { let v = 1e-9; if (MEAS[k]) for (let r = 0; r < regions.length; r++) for (let b = 0; b < nB; b++) for (const d of [1, 2]) for (const m of k === 'pair' || k === 'gc' ? [-1, 0, 1].filter(m => m < nM) : [-1]) { const l = dlink(r, b, d, k, m); if (l && l.v > v) v = l.v; } dmax[k] = v; }
+dmax.pair = dmax.gc = Math.max(dmax.pair, dmax.gc);                             // one scale: total and direct compare
+const srcN = (d, k) => k === 'resp' ? 'respiration to brain' : d === 1 ? 'brain to heart' : 'heart to brain';
+const respHeart = () => { const h = rlinks.filter(x => !x.band); return h.length ? h.reduce((a, x) => x.p < a.p ? x : a) : null; };
+
+// Start on the pair of bands with the most channels above chance, then the strongest
+let bs = -1;
+for (let m = 0; m < nM; m++) for (let b = 0; b < nB; b++) { let s = 0; for (let c = 0; c < nC; c++) { const v = at('v', c, b, m); if (ok(v)) s = Math.max(s, v / vmax); } s += nSig(b, m); if (s > bs) { bs = s; st.b = b; st.m = m; } }
+let lastM = st.m;                                                               // LF or HF, kept while a directed measure shows all speeds
+const best = (b, m) => { if (m < 0) return st.c; let k = 0, v = -9; for (let c = 0; c < nC; c++) { const w = nz(at('v', c, b, m), -9) + (isSig(c, b, m) ? 10 : 0); if (w > v) { v = w; k = c; } } return k; };
+st.c = best(st.b, st.m);
+
+// Ring: each hemisphere on its side, front at the top, channels grouped by region
+const CX = 360, CY = 330, R = 232, RH = 60, many = regions.length > 6;
+const ang = new Array(nC), side = new Array(nC), groups = [];
+(function layout() {
+  const rk = r => r < 0 ? regions.length : r;
+  const eps = 0.02 * Math.max(...X.map(v => Math.abs(v) || 0), 1e-6);
+  const L = [], Rr = [];
+  const ids = chans.map((_, i) => i).sort((a, b) => hasPos ? Y[b] - Y[a] : a - b);
+  ids.forEach((c, i) => { if (!hasPos) (i < nC / 2 ? Rr : L).push(c); else if (X[c] > eps) Rr.push(c); else if (X[c] < -eps) L.push(c); });
+  if (hasPos) ids.filter(c => Math.abs(X[c]) <= eps || !ok(X[c])).forEach(c => (L.length <= Rr.length ? L : Rr).push(c));
+  for (const [list, s] of [[L, -1], [Rr, 1]]) {
+    list.sort((a, b) => many ? (hasPos ? Y[b] - Y[a] : a - b) : rk(reg[a]) - rk(reg[b]) || (hasPos ? Y[b] - Y[a] : a - b));
+    const gaps = many ? 0 : new Set(list.map(c => reg[c])).size - 1, g = 1.6, step = (180 - 6) / Math.max(1, list.length + gaps * g);
+    let a = 3 + step / 2, prev = null, cur = null;
+    list.forEach(c => {
+      if (!many && prev !== null && reg[c] !== prev) a += g * step;
+      if (many || reg[c] !== prev) { cur = {r: many ? -1 : reg[c], s, ch: [], a0: a, a1: a}; groups.push(cur); }
+      ang[c] = s * a; side[c] = s; cur.ch.push(c); cur.a1 = a; prev = reg[c]; a += step;
+    });
+    groups.forEach(q => { if (q.s === s) q.step = step; });
+  }
+})();
+const pol = (a, r) => [CX + r * Math.sin(a * Math.PI / 180), CY - r * Math.cos(a * Math.PI / 180)];
+const gOf = new Array(nC); groups.forEach(g => g.ch.forEach(c => gOf[c] = g));
+const aH = c => { const g = gOf[c], mid = g.s * (g.a0 + g.a1) / 2; return g.r < 0 ? ang[c] : mid + (ang[c] - mid) * 0.62; };   // bundled towards the region
+const hR = 0.5 / Math.max(0.5, ...X.map((v, i) => ok(v) && ok(Y[i]) ? Math.hypot(v, Y[i]) : 0));
+const headXY = c => [CX + X[c] * hR * 2 * 232, CY + 8 - Y[c] * hR * 2 * 232];
+
+// A link is a ribbon: its wide end is the signal that changes first
+function ribbon(c, w, o) {
+  const a0 = ang[c], a1 = aH(c), p0 = pol(a0, R - 8), p1 = pol(a0, R * 0.62), p2 = pol(a1, R * 0.5), p3 = pol(a1, RH + 2);
+  const wa = o >= 0 ? w : w * 0.28, wb = o <= 0 ? w : w * 0.28, N = 22, A = [], B = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, u = 1 - t, q = k => u*u*u*p0[k] + 3*u*u*t*p1[k] + 3*u*t*t*p2[k] + t*t*t*p3[k];
+    const d = k => 3*u*u*(p1[k]-p0[k]) + 6*u*t*(p2[k]-p1[k]) + 3*t*t*(p3[k]-p2[k]);
+    const dx = d(0), dy = d(1), n = Math.hypot(dx, dy) || 1, h = (wa + (wb - wa) * t) / 2, x = q(0), y = q(1);
+    A.push((x - dy / n * h).toFixed(1) + ' ' + (y + dx / n * h).toFixed(1)); B.unshift((x + dy / n * h).toFixed(1) + ' ' + (y - dx / n * h).toFixed(1));
+  }
+  return 'M' + A.join('L') + 'L' + B.join('L') + 'Z';
+}
+// Directed link of a region: an arrow from the source to the target
+const spots = () => many ? chans.map((_, c) => ({r: reg[c], a: ang[c]})).filter(x => x.r >= 0) : groups.filter(g => g.r >= 0).map(g => ({r: g.r, a: g.s * (g.a0 + g.a1) / 2}));
+function darrow(a, d, w, one) {
+  const t = a + (one ? 0 : (d === 1 ? -1 : 1) * (many ? 0.9 : 6)), far = R - 14, near = RH + 4;
+  const u = [Math.sin(t * Math.PI / 180), -Math.cos(t * Math.PI / 180)], n = [-u[1], u[0]];
+  const hw = Math.max(many ? 2.5 : 6, w * 0.8), hl = hw * 1.5, pt = (q, h) => `${(CX + u[0] * q + n[0] * h).toFixed(1)} ${(CY + u[1] * q + n[1] * h).toFixed(1)}`;
+  const [s, e, z] = d === 1 ? [far, near, 1] : [near, far, -1], b = e + z * hl;
+  return `M${pt(s, w / 2)}L${pt(b, w / 3)}L${pt(b, hw)}L${pt(e, 0)}L${pt(b, -hw)}L${pt(b, -w / 3)}L${pt(s, -w / 2)}Z`;
+}
+const dW = (v, k) => (many ? 1.5 : 4) + (many ? 5 : 20) * Math.max(0, v) / dmax[k];
+function drawDir(g, k, b, m, f) {
+  const rs = k === 'resp';
+  spots().forEach(x => { for (const d of rs ? [2] : [1, 2]) {
+    const l = dlink(x.r, b, rs ? 1 : d, k, m); if (!l || !ok(l.v)) continue;
+    const col = rs ? 'var(--none)' : d === 1 ? 'var(--eeg)' : 'var(--heart)', solid = l.s === 2 && l.okRev;
+    const e = el('path', {d: darrow(x.a, d, l.s ? dW(l.v, k) * f : many ? 1 : 2 * f, rs), fill: solid ? col : l.s ? 'var(--card)' : 'var(--idle)', stroke: l.s ? col : null, 'stroke-width': l.s ? (l.s === 2 ? 2 : 1.5) * f : null, 'stroke-dasharray': l.s === 1 ? `${4 * f} ${3 * f}` : null, 'stroke-linejoin': 'round', opacity: l.s ? 0.92 : 0.75}, g);
+    if (f === 1) { e.addEventListener('pointermove', ev => dtip(x.r, b, d, k, m, l, ev)); e.addEventListener('pointerleave', () => $('tip').style.opacity = 0); }
+  } });
+}
+const stateTxt = l => l.s === 2 ? `significant (p ${pf(l.q)}, corrected)` : l.s === 1 ? `p ${pf(l.p)}, not after correction` : 'not significant';
+const place = (t, e) => { t.style.left = Math.min(e.clientX + 14, innerWidth - 270) + 'px'; t.style.top = e.clientY + 14 + 'px'; t.style.opacity = 1; };
+function dtip(r, b, d, k, m, l, e) {
+  const t = $('tip'); t.textContent = ''; ht('b', t, f2(l.v) + (k === 'te' ? ' bits' : '')); t.append(`, ${regions[r]}, ${srcN(d, k)}`); ht('br', t);
+  t.append(stateTxt(l) + (l.s === 2 && !l.okRev ? '; fails the time-reversal check' : '') + (m >= 0 ? '. Tested over all speeds.' : '')); place(t, e);
+}
+const colOf = o => o > 0 ? 'var(--eeg)' : o < 0 ? 'var(--heart)' : 'var(--none)';
+const wOf = v => 1.5 + 11.5 * Math.max(0, v) / vmax;
+const HEART = 'M0 17C-25 -2 -19 -23 -7 -21C-3 -20 -1 -17 0 -14C1 -17 3 -20 7 -21C19 -23 25 -2 0 17Z';
+
+const plot = $('plot'), G = {};
+for (const k of ['head', 'arc', 'links', 'organ', 'nodes']) G[k] = el('g', {class: k}, plot);
+const node = [], lab = [];
+(function build() {
+  const hr = 232 * Math.min(1, 1);
+  el('circle', {cx: CX, cy: CY + 8, r: hr + 14, fill: 'none', stroke: 'var(--line2)', 'stroke-width': 1.5}, G.head);
+  el('path', {d: `M${CX-18} ${CY+8-hr-13}L${CX} ${CY+8-hr-34}L${CX+18} ${CY+8-hr-13}`, fill: 'none', stroke: 'var(--line2)', 'stroke-width': 1.5}, G.head);
+  if (!many) groups.forEach(g => {
+    const pad = g.step * 0.45, p = (a, r) => pol(g.s * a, r).map(v => v.toFixed(1)).join(' ');
+    g.arc = el('path', {d: `M${p(g.a0 - pad, R + 46)}A${R+46} ${R+46} 0 0 ${g.s > 0 ? 1 : 0} ${p(g.a1 + pad, R + 46)}`, fill: 'none', 'stroke-linecap': 'round'}, G.arc);
+    const mid = (g.a0 + g.a1) / 2, t = pol(g.s * mid, R + 58);
+    el('text', {x: t[0], y: t[1], 'text-anchor': g.s > 0 ? 'start' : 'end', 'dominant-baseline': 'central', 'font-size': 13, fill: 'var(--ink2)'}, G.arc, g.r < 0 ? 'other' : regions[g.r]);
+  });
+  el('text', {x: CX - 12, y: 30, 'text-anchor': 'end', 'font-size': 12, fill: 'var(--ink3)'}, G.arc, 'left');
+  el('text', {x: CX + 12, y: 30, 'font-size': 12, fill: 'var(--ink3)'}, G.arc, 'right');
+  const g = el('g', {transform: `translate(${CX} ${CY})`}, G.organ);
+  el('circle', {r: RH - 4, fill: 'var(--card)', stroke: 'var(--line2)'}, g);
+  G.heart = el('path', {d: HEART, fill: 'var(--organ)', transform: 'translate(0 -6) scale(1.1)'}, g);
+  G.wave = el('path', {d: 'M-30 -8C-22 -30 -12 -30 0 -8S22 14 30 -8', fill: 'none', stroke: 'var(--none)', 'stroke-width': 4, 'stroke-linecap': 'round'}, g);
+  G.name = el('text', {y: 30, 'text-anchor': 'middle', 'font-size': 12.5, fill: 'var(--ink)'}, g, 'heart');
+  chans.forEach((n, c) => {
+    const q = el('g', {class: 'node', tabindex: -1, role: 'button'}, G.nodes);
+    el('circle', {r: 12, fill: 'transparent'}, q); node[c] = {g: q, dot: el('circle', {}, q), ring: el('circle', {fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.5}, q)};
+    lab[c] = el('text', {class: 'lab', 'font-size': nC > 80 ? 9 : 11, fill: 'var(--ink2)', 'dominant-baseline': 'central', 'pointer-events': 'none'}, G.nodes, n);
+    q.addEventListener('pointerenter', e => { tip(c, e); hot(c); }); q.addEventListener('pointermove', e => tip(c, e));
+    q.addEventListener('pointerleave', () => { $('tip').style.opacity = 0; hot(-1); });
+    q.addEventListener('click', () => { st.c = c; draw(); });
+    q.addEventListener('focus', () => hot(c)); q.addEventListener('blur', () => hot(-1));
+    q.addEventListener('keydown', e => {
+      const seq = ringSeq, i = seq.indexOf(c), d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (d) { e.preventDefault(); st.c = seq[(i + d + nC) % nC]; draw(); node[st.c].g.focus(); }
+    });
+  });
+})();
+const ringSeq = chans.map((_, i) => i).sort((a, b) => ((ang[a] + 360) % 360) - ((ang[b] + 360) % 360));
+let rib = [];
+function hot(c) { rib.forEach((r, i) => { if (r) r.setAttribute('opacity', c < 0 || i === c ? r.dataset.o : r.dataset.o * 0.18); }); }
+function tip(c, e) {
+  const {b, m, q} = st, t = $('tip'); t.textContent = '';
+  if (isDir()) {
+    const r = reg[c]; ht('b', t, chans[c]); t.append(r < 0 ? ', in no region' : `, ${regions[r]}`);
+    if (r >= 0) for (const d of q === 'resp' ? [1] : [1, 2]) { const l = dlink(r, b, d, q, m); if (l) { ht('br', t); t.append(`${cap(srcN(d, q))}: ${f2(l.v)}, ${stateTxt(l)}`); } }
+    return place(t, e);
+  }
+  ht('b', t, f2(at('v', c, b, m)) + ' above chance'); ht('br', t);
+  t.append(chans[c] + ', ' + (isSig(c, b, m) ? 'significant' : 'not significant') + ' (p ' + pf(at('p', c, b, m)) + ', corrected)');
+  if (isSig(c, b, m)) { ht('br', t); t.append(orderTxt(c, b, m)); }
+  place(t, e);
+}
+function orderTxt(c, b, m) { const o = order(c, b, m), l = at('lag', c, b, m);
+  return o > 0 ? `EEG power changes first, by ${f1(l)} s` : o < 0 ? `The heart changes first, by ${f1(-l)} s` : 'No clear order in time'; }
+
+function draw() {
+  const {b, m, q} = st, ring = st.view === 'ring', dir = isDir(), rs = q === 'resp';
+  for (const [id, k] of [['bQ1', 'q'], ['bQ2', 'q'], ['bBand', 'b'], ['bMod', 'm'], ['bView', 'view']]) if ($(id)) [...$(id).children].forEach(x => x.setAttribute('aria-pressed', String(st[k]) === x.dataset.v));
+  [...$('bMod').children].forEach(x => { x.disabled = +x.dataset.v < 0 ? !dir : !hasRhythm(q); });
+  $('what').textContent = MEAS[q].what;
+  G.links.textContent = ''; rib = [];
+  G.head.setAttribute('opacity', ring ? 0 : 1);
+  for (const k of ['links', 'arc', 'organ']) G[k].setAttribute('opacity', ring ? 1 : 0);
+  G.links.setAttribute('pointer-events', ring ? 'auto' : 'none');
+  G.heart.setAttribute('opacity', rs ? 0 : 1); G.wave.setAttribute('opacity', rs ? 1 : 0); G.name.textContent = rs ? 'respiration' : 'heart';
+  if (ring && dir) drawDir(G.links, q, b, m, 1);
+  // the region's strongest significant link, for the dots of its channels
+  const top = r => { let z = null; if (r >= 0) for (const d of rs ? [1] : [1, 2]) { const l = dlink(r, b, d, q, m); if (l && l.s === 2 && (!z || l.v > z.v)) z = {v: l.v, d}; } return z; };
+  const ordr = chans.map((_, c) => c); if (!dir) ordr.sort((x, y) => isSig(x, b, m) - isSig(y, b, m) || nz(at('v', x, b, m), 0) - nz(at('v', y, b, m), 0));
+  ordr.forEach(c => {
+    const n = node[c], z = dir ? top(reg[c]) : null, v = dir ? (z ? z.v : 0) : at('v', c, b, m), s = dir ? !!z : isSig(c, b, m), o = dir ? 0 : order(c, b, m), dead = !ok(at('v', c, b, dir ? 0 : m));
+    const col = dir ? (!z ? null : rs ? 'var(--none)' : z.d === 1 ? 'var(--eeg)' : 'var(--heart)') : colOf(o);
+    if (ring && !dead && !dir) { const op = s ? 0.82 : 0.9; rib[c] = el('path', {d: ribbon(c, s ? wOf(v) : 1, s ? o : 0), fill: s ? col : 'var(--idle)', opacity: op, 'data-o': op}, G.links); }
+    const [x, y] = ring ? pol(ang[c], R) : headXY(c), r = ring ? (s ? 5.5 : 3.5) : s ? 6 + 9 * v / (dir ? dmax[q] : vmax) : 3.5;
+    n.g.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    n.dot.setAttribute('r', r); n.dot.setAttribute('fill', dead ? 'none' : s ? col : ring ? 'var(--line2)' : 'var(--idle)');
+    n.dot.setAttribute('stroke', dead ? 'var(--line2)' : 'var(--card)'); n.dot.setAttribute('stroke-width', dead ? 1 : 2);
+    n.ring.setAttribute('r', c === st.c ? r + 4 : 0); n.g.setAttribute('tabindex', c === st.c ? 0 : -1);
+    n.g.setAttribute('aria-label', dir ? `${chans[c]}${reg[c] >= 0 ? ', ' + regions[reg[c]] : ''}` : `${chans[c]}: ${f2(v)} above chance, ${s ? 'significant, ' + orderTxt(c, b, m) : 'not significant'}`);
+    const l = lab[c];
+    if (ring) { const w = pol(ang[c], R + 11), a = ang[c] - 90; l.style.transform = `translate(${w[0].toFixed(1)}px,${w[1].toFixed(1)}px) rotate(${(side[c] > 0 ? a : a + 180).toFixed(1)}deg)`; l.setAttribute('text-anchor', side[c] > 0 ? 'start' : 'end'); }
+    else { l.style.transform = `translate(${x.toFixed(1)}px,${(y + r + 8).toFixed(1)}px) rotate(0deg)`; l.setAttribute('text-anchor', 'middle'); }
+    l.setAttribute('fill', s || c === st.c ? 'var(--ink)' : 'var(--ink3)');
+  });
+  if (!many) groups.forEach(g => {
+    const t = g.r < 0 || dir ? null : rowOf(g.r, b, m), s = dir ? !!top(g.r) : t && ok(t.p) && t.p < SIG && t.value > 0;
+    g.arc.setAttribute('stroke', s ? 'var(--ink)' : 'var(--line2)'); g.arc.setAttribute('stroke-width', s ? 4 : 1.5);
+  });
+  takeaway(); if (dir) region(); else channel(); compare(); thumbs(); table(); legend();
+}
+
+const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+function takeDir(p, sm) {
+  const {b, m, q} = st, of = d => regions.map((n, r) => [n, dlink(r, b, d, q, m), r]).filter(x => x[1]), up = s => s.length > 1 ? 's' : '';
+  if (q === 'resp') {
+    const hit = of(1).filter(x => x[1].s === 2).map(x => x[0]), h = respHeart(), hs = h && h.p * nResp < SIG;
+    p(hit.length ? `Respiration predicts ${bands[b]} power in the ${list(hit)} region${up(hit)}.` : `Respiration does not clearly predict ${bands[b]} power.`);
+    if (h) p(hs ? 'It also predicts the heart period, as expected: the heart speeds up and slows down with each breath.' : 'It does not clearly predict the heart period, which is unusual: check the respiration signal.');
+    if (hit.length && hs) sm('Breathing moves both, so it can make them look linked. The partial and direct measures remove it.');
+    sm('p values corrected over all the respiration tests (Bonferroni).'); return;
+  }
+  const A = of(1).filter(x => x[1].s === 2), B = of(2).filter(x => x[1].s === 2), w = [...of(1), ...of(2)].filter(x => x[1].s === 1).length, N = A.length + B.length;
+  if (A.length) p(`Brain to heart: ${bands[b]} power predicts the heart period from the ${list(A.map(x => x[0]))} region${up(A)}.`);
+  if (B.length) p(`Heart to brain: the heart period predicts ${bands[b]} power in the ${list(B.map(x => x[0]))} region${up(B)}.`);
+  if (!N) p(`No ${q === 'pair' ? '' : 'direct '}influence either way after correction.` + (w ? ` ${w} link${w > 1 ? 's pass' : ' passes'} only before correction (dashed).` : ''));
+  if (q === 'pair' && N) {
+    const keep = [...A.map(x => [x, 1]), ...B.map(x => [x, 2])].filter(([x, d]) => dlink(x[2], b, d, 'gc', -1).s === 2).length, via = (D.resp ? 'respiration or ' : '') + 'other EEG bands';
+    p(keep === N ? (N > 1 ? 'All of them pass the direct test too.' : 'It passes the direct test too.') : keep ? `${keep} of these ${N} links pass${keep > 1 ? '' : 'es'} the direct test too; ${via} explain the others, or their direct part is too small to detect.`
+      : `${N > 1 ? 'None of them passes' : 'It does not pass'} the direct test: ${via} explain ${N > 1 ? 'them' : 'it'}, or the direct part is too small to detect.`);
+  }
+  if (q === 'gc') { const bad = [...A, ...B].filter(x => !x[1].okRev); if (bad.length) p(`${bad.length === N ? (N > 1 ? 'These directions fail' : 'That direction fails') : 'For ' + list(bad.map(x => x[0])) + ', the direction fails'} the time-reversal check (hollow arrow), so it may come from noise or mixing.`); }
+  if (m >= 0) sm(`Width: the part of the influence in ${mods[m]}. Significance is tested over all speeds together.`);
+  if (!many && hasPos) sm('A region is tested as a whole: its left and right sides show the same link.');
+  if (arr(D.band_lo)[b] >= 13 && N) sm('Fast EEG power can be scalp muscle activity, which also follows arousal: check the muscle components first.');
+  sm('A direction is precedence in time, not proof of a cause.');
+}
+
+function takeaway() {
+  const {b, m} = st, n = m < 0 ? 0 : nSig(b, m), h = $('take'); h.textContent = '';
+  const p = s => ht('p', h, s, 'take'), sm = s => ht('p', h, s, 'small');
+  if (isDir()) { $('takeH').textContent = `${cap(MEAS[st.q].lab)}: ${bands[b]} power`; return takeDir(p, sm); }
+  $('takeH').textContent = `${cap(MEAS[st.q].lab)}: ${bands[b]} power and the ${modSp(m)} heart rhythm`;
+  const rs = regions.map((_, r) => rowOf(r, b, m)).filter(t => t && ok(t.p) && t.p < SIG && t.value > 0);
+  if (n) {
+    const k = best(b, m); let a = 0, z = 0; for (let c = 0; c < nC; c++) if (isSig(c, b, m)) { const o = order(c, b, m); a += o > 0; z += o < 0; }
+    p(`They rise and fall together at ${n} of ${nC} channels, most at ${chans[k]} (${f2(at('v', k, b, m))} above chance on a scale of 0 to 1).`);
+    p(a && a >= n / 2 && !z ? `EEG power changes first at ${a} of those ${n} channels, by ${f1(at('lag', k, b, m))} s at ${chans[k]}.` : z && z >= n / 2 && !a ? `The heart changes first at ${z} of those ${n} channels, by ${f1(-at('lag', k, b, m))} s at ${chans[k]}.`
+      : a || z ? `The order is mixed: EEG power first at ${a} channels, the heart first at ${z}, unclear at ${n - a - z}.` : 'Neither clearly changes first.');
+  } else if (rs.length) p(`No single channel stands out, but averaged over channels the ${rs.map(t => t.region).join(', ')} region${rs.length > 1 ? 's do' : ' does'}.`);
+  else p('Nothing above chance in this recording. A weak link could still be there: a longer recording would show smaller effects.');
+  if (n || rs.length) {
+    const av = k => { let s = 0, q = 0; for (let c = 0; c < nC; c++) if (n ? isSig(c, b, m) : true) { const v = raw[k](c, b, m); if (ok(v)) { s += v; q++; } } return s / q; };
+    if (D.resp) { const t = av('coh'), g = av('pcoh'); if (t > 0 && g < 0.8 * t) sm(`Breathing explains part of it: ${f2(t)} before removing respiration, ${f2(g)} after.`); else sm('Removing respiration does not lower it.'); if (st.q === 'coh') sm('Partial coherence shows what is left without respiration.'); }
+    else sm('Respiration was not recorded, so part of this may be breathing.');
+    if (D.band_lo && arr(D.band_lo)[b] >= 13) sm('Fast EEG power can be scalp muscle activity, which also follows arousal: check the muscle components first.');
+    if (D.ecg_lag && ok(arr(D.ecg_lag)[b + nB * m]) && n) sm(`A cardiac signal leaking into the EEG would show a lag near ${f1(arr(D.ecg_lag)[b + nB * m])} s.`);
+    if (D.heart_signal === 'ppg') sm('The pulse reaches the finger after the heartbeat, which makes the EEG look 0.1 to 0.4 s earlier than it is.');
+  }
+  sm('An order in time is not proof of a cause.');
+}
+
+function channel() {
+  const {b, m, c} = st; $('chH').textContent = `Channel ${chans[c]}`; const d = $('chD'); d.textContent = '';
+  const row = (k, v) => { ht('dt', d, k); ht('dd', d, v); };
+  row('Above chance', `${f2(at('v', c, b, m))} (p ${pf(at('p', c, b, m))}, corrected)`);
+  row('Lag', ok(at('lag', c, b, m)) ? `${f1(at('lag', c, b, m))} s (95% CI ${f1(at('lo', c, b, m))} to ${f1(at('hi', c, b, m))})` : 'n/a');
+  if (isSig(c, b, m)) row('Order', orderTxt(c, b, m));
+  const s = $('spec'); s.textContent = ''; s.style.display = '';
+  const tot = st.q === 'coh', P = sp.s_pcoh(c, b), T = sp.s_coh(c, b), N = sp[tot ? 's_cnull' : 's_null'](c, b), main = tot ? T : P, other = tot ? P : T;
+  const k = f.map((v, i) => i).filter(i => f[i] > 0 && f[i] <= F1 + 1e-9 && ok(main[i]));
+  if (!k.length) { el('text', {x: 160, y: 80, 'text-anchor': 'middle', 'font-size': 12.5, fill: 'var(--ink2)'}, s, 'No signal on this channel'); $('specK').textContent = ''; return; }
+  const a = axes(s, Math.max(0.1, ...k.map(i => Math.max(main[i], D.resp ? other[i] : 0, N[i]))) * 1.08, m);
+  const line = (A, o) => el('path', Object.assign({d: 'M' + k.map(i => a.fx(f[i]).toFixed(1) + ' ' + a.fy(Math.max(0, A[i])).toFixed(1)).join('L'), fill: 'none', 'stroke-linejoin': 'round'}, o), s);
+  if (D.resp) line(other, {stroke: 'var(--none)', 'stroke-width': 1.5});
+  line(N, {stroke: 'var(--ink2)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4'}); line(main, {stroke: 'var(--ink)', 'stroke-width': 2.2});
+  const nm = tot ? ['before removing respiration', 'respiration removed'] : ['respiration removed', 'before removing it'];
+  a.hover(f, k, (t, i) => { ht('b', t, f2(main[i])); t.append(` at ${f[i].toFixed(3)} Hz (one cycle in ${f1(1 / f[i])} s)`); ht('br', t); t.append((D.resp ? `${nm[1]} ${f2(other[i])}, ` : '') + `chance ${f2(N[i])}`); });
+  $('specK').textContent = 'Coherence of ' + bands[b] + ' power with the heart period. ' + (D.resp ? `Thick line: ${nm[0]}. Thin line: ${nm[1]}.` : 'Respiration was not recorded, so it is not removed.') + ' Dashed: chance.';
+}
+const F1 = Math.max(...modF);
+function axes(s, top, m) {
+  const x0 = 40, x1 = 312, y0 = 140, y1 = 12, fx = v => x0 + v / F1 * (x1 - x0), fy = v => y0 - v / top * (y0 - y1);
+  if (m >= 0) { const [l, h] = modOf(m); el('rect', {x: fx(l), y: y1, width: fx(h) - fx(l), height: y0 - y1, fill: 'var(--sel)'}, s); }
+  mods.forEach((q, i) => { const [a, z] = modOf(i); el('text', {x: fx((a + z) / 2), y: y1 + 11, 'text-anchor': 'middle', 'font-size': 11, fill: i === m ? 'var(--ink)' : 'var(--ink3)'}, s, q); });
+  const e = Math.pow(10, Math.floor(Math.log10(top / 3))), tk = [1, 2, 5, 10].map(x => x * e).find(x => top / x <= 5);
+  for (let v = 0; v < top; v += tk) { el('line', {x1: x0, x2: x1, y1: fy(v), y2: fy(v), stroke: 'var(--line)'}, s); el('text', {x: x0 - 5, y: fy(v), 'text-anchor': 'end', 'dominant-baseline': 'central', 'font-size': 10.5, fill: 'var(--ink3)'}, s, +v.toPrecision(2)); }
+  for (let v = 0; v <= F1 + 1e-9; v += 0.1) el('text', {x: fx(v), y: y0 + 14, 'text-anchor': 'middle', 'font-size': 10.5, fill: 'var(--ink3)'}, s, +v.toFixed(1));
+  el('text', {x: (x0 + x1) / 2, y: y0 + 31, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--ink2)'}, s, 'Speed of the fluctuation (Hz)');
+  return {fx, fy, hover(F, k, fill) {
+    const cur = el('line', {y1, y2: y0, stroke: 'var(--line2)', opacity: 0}, s), hit = el('rect', {x: x0, y: y1, width: x1 - x0, height: y0 - y1, fill: 'transparent'}, s);
+    hit.addEventListener('pointermove', e => { const r = s.getBoundingClientRect(), fq = ((e.clientX - r.left) / r.width * 320 - x0) / (x1 - x0) * F1, i = k.reduce((a, z) => Math.abs(F[z] - fq) < Math.abs(F[a] - fq) ? z : a);
+      cur.setAttribute('x1', fx(F[i])); cur.setAttribute('x2', fx(F[i])); cur.setAttribute('opacity', 1); const t = $('tip'); t.textContent = ''; fill(t, i); place(t, e); });
+    hit.addEventListener('pointerleave', () => { $('tip').style.opacity = 0; cur.setAttribute('opacity', 0); }); }};
+}
+
+// Region card: influence at each speed (spectral Granger), both directions
+const gf = arr(D.gf), gs = {}; for (const k of ['g_eh', 'g_he', 'g_ehp', 'g_hep', 'g_eh95', 'g_he95']) { const a = arr(D[k]); gs[k] = (r, b) => gf.map((_, i) => a[r + regions.length * (b + nB * i)]); }
+function region() {
+  const {b, m, q, c} = st, r = reg[c], s = $('spec'), d = $('chD'), row = (k, v) => { ht('dt', d, k); ht('dd', d, v); };
+  s.textContent = ''; s.style.display = 'none'; d.textContent = ''; $('specK').textContent = '';
+  if (r < 0) { $('chH').textContent = `Channel ${chans[c]}`; return row('Region', 'none: not in the direction tests'); }
+  $('chH').textContent = many ? `Channel ${chans[c]}` : `${cap(regions[r])} region`;
+  if (q === 'resp') { const l = dlink(r, b, 1, q, -1); return row('Respiration', l ? `${f2(l.v)}, ${stateTxt(l)}` : 'n/a'); }
+  for (const e of [1, 2]) { const l = dlink(r, b, e, q, m); if (l) row(cap(srcN(e, q)), `${f2(l.v)}${q === 'te' ? ' bits' : ''}, ${stateTxt(l)}`); }
+  if (q === 'te') { $('specK').textContent = 'Transfer entropy has no values per speed: see the Granger measures.'; return; }
+  const A = gs[q === 'gc' ? 'g_eh' : 'g_ehp'](r, b), B = gs[q === 'gc' ? 'g_he' : 'g_hep'](r, b), N = q === 'gc' ? [gs.g_eh95(r, b), gs.g_he95(r, b)] : [];
+  if (!A.some(ok)) return;
+  s.style.display = '';
+  const k = gf.map((_, i) => i).filter(i => gf[i] <= F1 + 1e-9 && ok(A[i]) && ok(B[i])), hasN = N.length > 0 && N[0].some(ok);
+  const a = axes(s, Math.max(1e-4, ...k.map(i => Math.max(A[i], B[i], hasN ? N[0][i] || 0 : 0, hasN ? N[1][i] || 0 : 0))) * 1.1, m);
+  const line = (Y, o) => el('path', Object.assign({d: 'M' + k.filter(i => ok(Y[i])).map(i => a.fx(gf[i]).toFixed(1) + ' ' + a.fy(Math.max(0, Y[i])).toFixed(1)).join('L'), fill: 'none', 'stroke-linejoin': 'round'}, o), s);
+  if (hasN) { line(N[0], {stroke: 'var(--eeg)', 'stroke-width': 1.3, 'stroke-dasharray': '4 4'}); line(N[1], {stroke: 'var(--heart)', 'stroke-width': 1.3, 'stroke-dasharray': '4 4'}); }
+  line(A, {stroke: 'var(--eeg)', 'stroke-width': 2.2}); line(B, {stroke: 'var(--heart)', 'stroke-width': 2.2});
+  a.hover(gf, k, (t, i) => { ht('b', t, `${gf[i].toFixed(3)} Hz`); ht('br', t); t.append(`brain to heart ${f2(A[i])}, heart to brain ${f2(B[i])}`); });
+  $('specK').textContent = 'Influence at each speed. Blue: brain to heart. Orange: heart to brain.' + (hasN ? ' Dashed: chance level (95%).' : '');
+}
+
+// Every measure side by side for the band on screen, with a reading per region
+function compare() {
+  const {b} = st, t = $('cmp'); t.textContent = ''; $('cmpH').textContent = `All measures: ${bands[b]} power and the heart`;
+  const H = ht('thead', t), h1 = ht('tr', H), h2 = ht('tr', H), cols = [], dirs = Object.keys(MEAS).filter(k => k !== 'resp' && MEAS[k].g === 2); ht('th', h1, ''); ht('th', h2, 'Region');
+  for (const k of Object.keys(MEAS)) {
+    if (k === 'resp') continue;
+    const g1 = MEAS[k].g === 1, x = ht('th', h1, cap(MEAS[k].lab)); x.colSpan = g1 ? nM : 2;
+    (g1 ? mods.map((n, i) => [n, i]) : [['to heart', 1], ['to brain', 2]]).forEach(([n, i]) => { ht('th', h2, n); cols.push({k, i, g1}); });
+  }
+  ht('th', h1, ''); ht('th', h2, 'Reading');
+  const bd = ht('tbody', t);
+  let rr = regions.map((_, r) => r);
+  if (rr.length > 12) { const sc = r => Math.max(0, ...dirs.flatMap(k => [1, 2].map(d => { const l = dlink(r, b, d, k, -1); return l ? l.s * 10 + l.v : 0; })), ...mods.map((_, m) => { const x = rowOf(r, b, m); return x && ok(x.p) && x.p < SIG ? 25 + x.value : 0; })); rr = rr.sort((x, y) => sc(y) - sc(x)).slice(0, 12); }
+  rr.forEach(r => {
+    const tr = ht('tr', bd); ht('td', tr, regions[r]);
+    cols.forEach(({k, i, g1}) => {
+      const td = ht('td', tr); let v, s, col;
+      if (g1) { const x = rowOf(r, b, i, k); if (!x) return; v = x.value; s = x.p < SIG && v > 0 ? 2 : 0; col = 'var(--ink)'; } else { const l = dlink(r, b, i, k, -1); if (!l) return; v = l.v; s = l.s; col = i === 1 ? 'var(--eeg)' : 'var(--heart)'; }
+      const e = ht('button', td, null, s === 2 ? 's' : ''), o = ht('i', e); if (s) { o.style.borderColor = col; if (s === 2) o.style.background = col; } e.append(f2(v));
+      e.title = s === 2 ? 'significant after correction' : s === 1 ? 'p < .05 before correction only' : 'not significant';
+      e.setAttribute('aria-pressed', st.q === k && (!g1 || st.m === i) && reg[st.c] === r);
+      e.onclick = () => { st.q = k; st.m = g1 ? i : -1; if (g1) lastM = i; const ch = chans.map((_, c) => c).filter(c => reg[c] === r); st.c = g1 ? ch.reduce((a, c) => nz(at('v', c, b, i), -9) > nz(at('v', a, b, i), -9) ? c : a, ch[0]) : ch[0]; draw(); };
+    });
+    ht('td', tr, reading(r, b));
+  });
+  $('cmpK').textContent = 'Click a value to show it. Filled dot: significant after correction. Open dot: p < .05 before correction only. Coherences are above chance, Granger values are log ratios, transfer entropy is in bits: compare within a measure.' + (regions.length > 12 ? ' The 12 strongest are listed.' : '');
+}
+function reading(r, b) {
+  const out = [], via = D.resp ? 'through respiration or other bands' : 'through other bands';
+  if (links.length) for (const d of [1, 2]) {
+    const g = dlink(r, b, d, 'gc', -1), w = dlink(r, b, d, 'pair', -1), n = cap(srcN(d)); if (!g) continue;
+    if (g.s === 2) out.push(`${n}: direct${g.okRev ? '' : ', but fails time reversal'}`); else if (w && w.s === 2) out.push(g.s === 1 ? `${n}: total only, direct part uncertain` : `${n}: total only, no direct link found (${via}, or too weak)`);
+  }
+  const c = k => mods.filter((_, m) => { const x = rowOf(r, b, m, k); return x && ok(x.p) && x.p < SIG && x.value > 0; }), t = c('coh'), p = D.resp ? c('pcoh') : t;
+  if (p.length) out.push(`Move together in ${p.join(' and ')}${D.resp ? ', beyond respiration' : ''}`);
+  const lost = t.filter(x => !p.includes(x)); if (lost.length) out.push(`${lost.join(' and ')}: gone once respiration is removed`);
+  return out.length ? out.join('. ') + '.' : 'Nothing above chance.';
+}
+
+function table() {
+  const {b, m, q} = st, t = $('table'), dir = isDir(); t.textContent = '';
+  const h = ht('tr', ht('thead', t)), bd = ht('tbody', t), add = (v, s) => { const r = ht('tr', bd, null, s ? 's' : ''); v.forEach(x => ht('td', r, x)); };
+  if (dir) { ['Region', 'Direction', 'Value', 'p', 'p (corrected)'].forEach(x => ht('th', h, x));
+    regions.forEach((n, r) => { for (const d of q === 'resp' ? [1] : [1, 2]) { const l = dlink(r, b, d, q, m); if (l) add([n, srcN(d, q), f2(l.v), pf(l.p), pf(l.q)], l.s === 2); } }); return; }
+  ['Channel', 'Region', 'Above chance'].concat(D.resp ? [q === 'coh' ? 'Respiration removed' : 'Before removing respiration'] : [], ['p (corrected)', 'Lag (s)', '95% CI']).forEach(x => ht('th', h, x));
+  chans.map((_, c) => c).sort((x, y) => nz(at('v', y, b, m), -9) - nz(at('v', x, b, m), -9)).forEach(c =>
+    add([chans[c], reg[c] >= 0 ? regions[reg[c]] : '', f2(at('v', c, b, m))].concat(D.resp ? [f2(at('v', c, b, m, q === 'coh' ? 'pcoh' : 'coh'))] : [], [pf(at('p', c, b, m)), f1(at('lag', c, b, m)), f1(at('lo', c, b, m)) + ' to ' + f1(at('hi', c, b, m))]), isSig(c, b, m)));
+}
+
+// Controls, overview, checks
+const pick = (id, items, k) => items.forEach(([v, l, t]) => { const b = ht('button', $(id), l); b.dataset.v = v; if (t) b.title = t; b.onclick = () => {
+  if (k === 'q') { const was = isDir(); st.q = v; if (!isDir()) { if (st.m < 0) st.m = lastM; if (was) st.c = best(st.b, st.m); } else if (!was || !hasRhythm(v)) st.m = -1; }
+  else { st[k] = k === 'view' ? v : +v; if (k === 'm' && st.m >= 0) lastM = st.m; if (k !== 'view' && !isDir()) st.c = best(st.b, st.m); }
+  draw(); }; });
+for (const g of [1, 2]) { const it = Object.keys(MEAS).filter(k => MEAS[k].g === g).map(k => [k, MEAS[k].lab, MEAS[k].what]); if (it.length) pick('bQ' + g, it, 'q'); else $('bQ' + g).remove(); }
+pick('bBand', bands.map((b, i) => [i, b, arr(D.band_lo)[i] + ' to ' + arr(D.band_hi)[i] + ' Hz']), 'b');
+pick('bMod', (links.length ? [[-1, 'all speeds', 'Directed measures: all speeds of fluctuation together']] : []).concat(mods.map((b, i) => [i, modLab(i), modOf(i).join(' to ') + ' Hz: one cycle in ' + period(i)])), 'm');
+if (hasPos) pick('bView', [['ring', 'ring'], ['head', 'scalp']], 'view'); else $('gView').remove();
+let thKey = '';
+function thumbs() {
+  const t = $('thumbs'), {q} = st, dir = isDir();
+  if (thKey !== q) {
+    thKey = q; t.textContent = ''; t.style.gridTemplateColumns = `76px repeat(${nB}, minmax(84px, 1fr))`; $('thH').textContent = `${cap(MEAS[q].lab)} in every EEG band`;
+    ht('span', t); bands.forEach(b => ht('span', t, b, 'h'));
+    (!dir ? [] : [-1]).concat(hasRhythm(q) ? mods.map((_, i) => i) : []).forEach(m => { ht('span', t, modLab(m), 'r'); bands.forEach((z, b) => {
+      let n = 0; if (dir) regions.forEach((_, r) => { for (const d of q === 'resp' ? [1] : [1, 2]) { const l = dlink(r, b, d, q, m); n += l && l.s === 2 ? 1 : 0; } }); else n = nSig(b, m);
+      const txt = `${n} ${dir ? 'link' : 'channel'}${n === 1 ? '' : 's'}`, k = ht('button', t, null, 'thumb'); k.dataset.v = b + ',' + m; k.setAttribute('aria-label', `${z}, ${modLab(m)}: ${txt}`);
+      k.onclick = () => { st.b = b; st.m = m; if (m >= 0) lastM = m; if (!isDir()) st.c = best(b, m); draw(); };
+      const s = el('svg', {viewBox: `${CX - R - 8} ${CY - R - 8} ${2 * R + 16} ${2 * R + 16}`, 'aria-hidden': true}, k);
+      el('circle', {cx: CX, cy: CY, r: R, fill: 'none', stroke: 'var(--line2)', 'stroke-width': 3}, s);
+      if (dir) drawDir(s, q, b, m, 2); else for (let c = 0; c < nC; c++) if (isSig(c, b, m)) el('path', {d: ribbon(c, wOf(at('v', c, b, m)) * 1.5, order(c, b, m)), fill: colOf(order(c, b, m)), opacity: 0.85}, s);
+      el('circle', {cx: CX, cy: CY, r: 34, fill: q === 'resp' ? 'var(--none)' : 'var(--organ)'}, s); ht('b', k, txt); }); });
+  }
+  t.querySelectorAll('.thumb').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === st.b + ',' + st.m));
+}
+function legend() {
+  const ring = st.view === 'ring', L = $('legend'); L.textContent = ''; const it = (d, a, txt) => { const s = ht('span', L), v = el('svg', {viewBox: '0 0 34 12'}, s); if (d) el('path', Object.assign({d}, a), v); s.append(txt); };
+  const q = st.q, DA = 'M0 3L22 5L22 0L34 6L22 12L22 7L0 9Z', DB = 'M34 3L12 5L12 0L0 6L12 12L12 7L34 9Z';
+  if (isDir()) {
+    if (q === 'resp') it(DB, {fill: 'var(--none)'}, 'respiration to brain'); else { it(DA, {fill: 'var(--eeg)'}, 'brain to heart'); it(DB, {fill: 'var(--heart)'}, 'heart to brain'); }
+    if (q === 'gc' && links.some(l => l.class === 'direct' && !l.trgc_ok)) it(DA, {fill: 'none', stroke: 'var(--eeg)', 'stroke-width': 1.3}, 'fails the time-reversal check');
+    it(DA, {fill: 'none', stroke: 'var(--none)', 'stroke-width': 1.2, 'stroke-dasharray': '3 2'}, 'only before correction'); it(DA, {fill: 'var(--idle)'}, 'not significant');
+    ht('span', L, `${ring ? 'Width' : 'Size'}: strength, up to ${f2(dmax[q])}${q === 'te' ? ' bits' : ''}`); return; }
+  it('M0 1L34 5L34 7L0 11Z', {fill: 'var(--eeg)'}, 'EEG power changes first'); it('M0 5L34 1L34 11L0 7Z', {fill: 'var(--heart)'}, 'heart changes first'); it('M0 3H34V9H0Z', {fill: 'var(--none)'}, 'no clear order');
+  it('M0 5.5H34V6.5H0Z', {fill: 'var(--idle)'}, 'not significant');
+  if (ring && !many && tabl.length) it('M0 4H34V8H0Z', {fill: 'var(--ink)'}, 'region significant');
+  ht('span', L, `${ring ? 'Width' : 'Size'}: strength above chance, up to ${f2(vmax)}`); if (ring && hasPos) ht('span', L, 'Midline channels are shared between the two sides');
+}
+const W = {g: ['\u2713 Good', '--good'], y: ['! Caution', '--warn'], r: ['\u2717 Poor', '--bad'], n: ['Note', '--ink3']};
+arr(D.checks).forEach(c => { const l = ht('li', $('checks')), i = ht('i', l, W[c.status][0]); i.style.color = `var(${W[c.status][1]})`; ht('span', l, c.name + ': ' + c.value); });
+arr(D.report).forEach(r => ht('li', $('report'), r)); arr(D.warnings).forEach(r => ht('li', $('report'), 'Warning: ' + r));
+if (D.title) { $('title').textContent = D.title; document.title = D.title; }
+$('sub').textContent = D.subtitle || '';
+const dark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light')) === 'dark';
+const thB = () => $('theme').textContent = dark() ? 'Light' : 'Dark';
+$('theme').onclick = () => { document.documentElement.dataset.theme = dark() ? 'light' : 'dark'; thB(); }; thB();
+// The figure as a standalone SVG: colors resolved, for a paper or a slide
+$('save').onclick = () => {
+  const cs = getComputedStyle(document.documentElement), c = plot.cloneNode(true); c.setAttribute('xmlns', NS); c.setAttribute('width', 720); c.setAttribute('height', 660);
+  c.querySelectorAll('.node,.lab').forEach(n => { const t = n.style.transform.replace(/px/g, '').replace(/deg/g, ''); n.removeAttribute('style'); n.setAttribute('transform', t); });
+  [...c.children].forEach(g => { if (g.getAttribute('opacity') === '0') g.remove(); }); c.querySelectorAll('circle[r="0"],circle[fill="transparent"]').forEach(n => n.remove());
+  c.insertBefore(el('rect', {width: 720, height: 660, fill: 'var(--card)'}), c.firstChild); c.setAttribute('font-family', 'Segoe UI, Helvetica, Arial, sans-serif');
+  const x = new XMLSerializer().serializeToString(c).replace(/var\((--\w+)\)/g, (_, v) => cs.getPropertyValue(v).trim());
+  const name = `brain_heart_${st.q}_${bands[st.b]}_${st.m < 0 ? 'all' : mods[st.m]}.svg`;
+  if (host) { host.Data = {svg: x, name, n: ++saves}; return; }                // in the BrainBeats window, which asks where to save
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x], {type: 'image/svg+xml'})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+let host = null, saves = 0;
+function setup(h) { host = h; }                                                // called by MATLAB (uihtml)
+draw();
+</script>
+</body>
+</html>

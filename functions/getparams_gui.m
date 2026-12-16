@@ -4,7 +4,8 @@
 %   [params, abort, EEG] = getparams_gui(EEG)
 %
 % The main window (BRAINBEATS_MAIN_WINDOW, with the BrainBeats logo) shows
-% the dataset (or loads one) and selects the analysis ('hep' or 'features'),
+% the dataset (or loads one) and selects the analysis ('hep', 'features' or
+% 'coupling'),
 % the heart signal and channel(s), for HEP whether
 % the measures are computed on the scalp channels, the components or both, and the
 % plots and saving. The parameters window that follows sets, depending on
@@ -14,7 +15,8 @@
 % or GEDAI; reference: average, infinity, surface Laplacian or none;
 % filters; bad channels; ICA method), the HEP options (epoch window,
 % baseline, ROI, HRSP/HRPC of all channels, surrogate control, heart channel
-% kept), and the features. GUI values are converted to
+% kept), the features, or the brain-heart coupling (respiration, regions,
+% cardiac field removal, bootstrap, comodulation coherence). GUI values are converted to
 % the formats expected by BRAINBEATS_PROCESS (see its help for each option).
 % Internal, called by brainbeats_process.
 %
@@ -65,6 +67,14 @@ heartRemovalKeys = {'none' 'ica' 'ica_caracas' 'ica_ecg' 'ecg_regression' 'ssp'}
 if ~isECG
     heartRemovals(4:6) = []; heartRemovalKeys(4:6) = [];
 end
+
+% Brain-heart coupling: respiration sources (an ECG-derived one needs an ECG)
+respItems = {'Automatic (a RESP channel, else from the heart signal)' 'Channel (label):' 'From the ECG (QRS amplitude)' 'From the PPG (pulse amplitude)' 'None'};
+respKeys = {'auto' '' 'ecg' 'ppg' 'none'};
+if ~isECG, respItems(3) = []; respKeys(3) = []; end
+regionItems = {'Frontal, central, temporal, posterior (default)' 'All channels as one region' 'Each channel (slow)'};
+cfaItems = {'Heartbeat-evoked average (default)' 'SSP of the heartbeat topographies' 'Both' 'None'};
+cbComod = "if get(gcbo,'value'), set(findobj(gcbf,'userdata','coupling_comod'),'enable','on'); else, set(findobj(gcbf,'userdata','coupling_comod'),'enable','off'); end";
 
 % Callbacks: enable the options of a checked box (userdata = its tag)
 cbEEG = "if get(gcbo,'value'), set(findobj(gcbf,'userdata','clean_eeg'),'enable','on'); else, set(findobj(gcbf,'userdata','clean_eeg'),'enable','off'); end";
@@ -163,9 +173,21 @@ if strcmp(params.analysis,'features')
     G = [G {1 [.02 .8] [.02 .6 .01 .15] [.02 .8] 1 [.02 .8] [.02 .6 .01 .15] [.02 .8] 1 1}];
 end
 
+% Brain-heart coupling
+if strcmp(params.analysis,'coupling')
+    L = [L {{'style' 'text' 'string' 'Brain-heart coupling' 'fontweight' 'bold'}} ...
+        {{} {'style' 'text' 'string' 'Respiration (removed from the partial and direct measures):'} {'style' 'popupmenu' 'string' respItems 'tag' 'coupling_resp_mode'} {'style' 'edit' 'string' '' 'tag' 'coupling_resp'}} ...
+        {{} {'style' 'text' 'string' 'EEG regions (direction tests):'} {'style' 'popupmenu' 'string' regionItems 'tag' 'coupling_regions'}} ...
+        {{} {'style' 'text' 'string' 'Cardiac field artifact removed before the band power:'} {'style' 'popupmenu' 'string' cfaItems 'tag' 'coupling_cfa'}} ...
+        {{} {'style' 'text' 'string' 'Analysis window (s):'} {'style' 'edit' 'string' '300' 'tag' 'coupling_window'}} ...
+        {{} {'style' 'text' 'string' 'Bootstrap samples of the direct Granger tests (0 = F-tests):'} {'style' 'edit' 'string' '200' 'tag' 'coupling_nboot'}} ...
+        {{} {'style' 'checkbox' 'string' 'Coherence per channel (comodulation), shifts for chance:' 'tag' 'coupling_comod' 'callback' cbComod 'value' 1} {'style' 'edit' 'string' '500' 'tag' 'coupling_comod_nnull' 'userdata' 'coupling_comod'}}];
+    G = [G {1 row4 row3 row3 row3 row3 row3}];
+end
+
 uilist = L;     % one cell per control ({} = empty slot)
 uigeom = G;     % one vector per row
-titles = struct('hep','HEP, HRSP and HRPC','features','features');
+titles = struct('hep','HEP, HRSP and HRPC','features','features','coupling','brain-heart coupling');
 [res,~,~,p2] = inputgui(uigeom, uilist, 'pophelp(''brainbeats_process'')', ...
     sprintf('BrainBeats: parameters for %s', titles.(params.analysis)), EEG);
 if isempty(res), return; end
@@ -285,6 +307,23 @@ if isfield(params,'eeg_freq_opts')
         params.asy_norm = ~contains(o{find(strcmp(o,'asynorm'))+1}, 'None');
     end
     params = rmfield(params,'eeg_freq_opts');
+end
+
+% Brain-heart coupling: checked and completed by GETPARAMS_CMD, as on the command line
+if strcmp(params.analysis,'coupling')
+    rk = respKeys{params.coupling_resp_mode};
+    if isempty(rk)
+        rk = strtrim(params.coupling_resp);
+        if isempty(rk), error('Enter the label of the respiration channel, or choose another option.'); end
+    end
+    rg = {'auto' 'all' 'channels'}; cf = {'evoked' 'ssp' 'both' 'none'};
+    C = getparams_cmd('heart_signal', params.heart_signal, 'heart_channels', params.heart_channels, 'analysis', 'coupling', ...
+        'coupling_resp', rk, 'coupling_regions', rg{params.coupling_regions}, 'coupling_cfa', cf{params.coupling_cfa}, ...
+        'coupling_window', str2double(params.coupling_window), 'coupling_nboot', str2double(params.coupling_nboot), ...
+        'coupling_comod', logical(params.coupling_comod), 'coupling_comod_nnull', str2double(params.coupling_comod_nnull));
+    params = rmfield(params, {'coupling_resp_mode'});
+    f = fieldnames(C); f = f(startsWith(f, 'coupling_'));
+    for i = 1:numel(f), params.(f{i}) = C.(f{i}); end
 end
 
 % Domains of a disabled feature group are off (as in getparams_cmd)

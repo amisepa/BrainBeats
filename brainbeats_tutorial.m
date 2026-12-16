@@ -243,23 +243,30 @@ EEG.brainbeats.preprocessings
 EEG.brainbeats.features.EEG
 
 
-%% METHOD 3: Brain-heart coherence (experimental; command line only)
-% Do not interpret these values: the heart signal here is the NN series,
-% high-passed at 0.5 Hz, so it holds almost no heart rate variability in the
-% 0-40 Hz bands analyzed. Kept for development only.
+%% METHOD 3: Brain-heart coupling (MATLAB R2022a or later)
+% Coupling between the slow fluctuations of EEG power and the heart period,
+% with respiration as a conditioning variable: how strong (comodulation
+% coherence and partial coherence, per channel and EEG frequency) and which
+% way (Granger causality, conditional and pairwise, and transfer entropy
+% between the EEG bands of each region and the heart period). See
+% COMPUTE_COUPLING and COMPUTE_COMOD. Results: EEG.brainbeats.coupling.table
+% and EEG.brainbeats.coupling.comod.table; view_coupling(EEG) opens them in
+% an interactive window.
 
-% ECG
+% ECG, respiration derived from the ECG (no respiration channel here)
 EEG = pop_loadset('filename','dataset.set','filepath',fullfile(main_path,'sample_data'));
 EEG = pop_select(EEG,'nochannel',{'PPG'});  % remove PPG channel to avoid warning
-EEG = brainbeats_process(EEG,'analysis','coherence','heart_signal','ECG', ...
-    'heart_channels',{'ECG'},'clean_eeg',0,'parpool',0,'vis_outputs',1);
+EEG = brainbeats_process(EEG,'analysis','coupling','heart_signal','ECG', ...
+    'heart_channels',{'ECG'},'coupling_resp','ecg','clean_eeg',true,'linenoise',50, ...
+    'parpool',false,'vis_outputs',true);
+EEG.brainbeats.coupling.table
 
-% PPG
+% PPG (no ECG-derived respiration: HF coupling may be the respiratory drive)
 EEG = pop_loadset('filename','dataset.set','filepath',fullfile(main_path,'sample_data'));
 EEG = pop_select(EEG,'nochannel',{'ECG'});  % remove ECG channel to avoid warning
-EEG = brainbeats_process(EEG,'analysis','coherence','heart_signal','PPG', ...
-    'heart_channels',{'PPG'},'clean_eeg',true,'linenoise',50, ...
-    'ref','infinity','icamethod',1,'parpool',false,'vis_outputs',true);
+EEG = brainbeats_process(EEG,'analysis','coupling','heart_signal','PPG', ...
+    'heart_channels',{'PPG'},'coupling_resp','none','clean_eeg',true,'linenoise',50, ...
+    'parpool',false,'vis_outputs',true);
 
 
 %% To launch the BrainBeats window via command line (or EEGLAB menu 'BrainBeats')

@@ -30,7 +30,7 @@
 %     default 'grubbs'): amplitude and high-frequency noise over the
 %     analysis window (params.hep_window), the latter on the epochs of the
 %     broadband copy (params.hf_source, from RUN_HEP) since the data are
-%     low-passed at 30 Hz. 'features', 'coherence': remove bad
+%     low-passed at 30 Hz. 'features', 'coupling': remove bad
 %     segments with ASR (params.asr_cutoff, default 30 SD), processed in
 %     ASR's default chunks: its output depends on the chunk size.
 %   - Interpolate removed channels back to params.orichanlocs (> 10 channels).
@@ -364,7 +364,7 @@ elseif params.clean_eeg_step == 1
         params.removed_eeg_segments = [];
 
     % ASR on continuous data
-    elseif contains(params.analysis, {'features' 'coherence'})
+    elseif contains(params.analysis, {'features' 'coupling'})
         
         % Identify artifacts using ASR, in its default chunks (64 MB). Its
         % output depends on the chunk size: chunks sized from the free RAM
@@ -523,7 +523,7 @@ elseif params.clean_eeg_step == 1
         if isfield(params,'heart_removal') && ~strcmpi(params.heart_removal,'ica'), conf_thresh = NaN; end
         EEG = pop_icflag(EEG,[NaN NaN; .99 1; .9 1; conf_thresh 1; .99 1; .99 1; NaN NaN]);
     else
-        % Features and coherence
+        % Features and coupling
         EEG = pop_icflag(EEG,[NaN NaN; .95 1; .95 1; .99 1; .99 1; .99 1; NaN NaN]);
     end
     badComp = find(EEG.reject.gcompreject);
