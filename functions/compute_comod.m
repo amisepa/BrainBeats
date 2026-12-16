@@ -227,7 +227,7 @@ end
 hasEcg = ~isempty(opt.ecg);
 if hasEcg
     ec = double(opt.ecg(:)');
-    ec = reshape(comod_envelopes(ec, fs, car, fs_g), nc, []);
+    ec = double(reshape(comod_envelopes(ec, fs, car, fs_g), nc, []));   % single envelopes would turn Y to single
     if count_segments(base & all(isfinite(ec), 1), Ls) < 0.9*count_segments(base, Ls)
         hasEcg = false;                                % flat or interrupted: it would cost EEG segments
         out.warnings{end+1} = 'No ECG reference: the ECG channel is flat or interrupted.';
@@ -495,8 +495,9 @@ function [ampB, rateB] = breaths(resp, fs, tq)
 % Breath amplitude and rate per breath (peaks of the 0.05-0.5 Hz band-passed
 % signal, prominence 0.6 IQR, >= 1.5 s apart), interpolated at tq (s)
 x = resp - mean(resp);
-[b, a] = butter(2, [0.05 0.5]/(fs/2));
-y = filtfilt(b, a, x);
+[z, p, k] = butter(2, [0.05 0.5]/(fs/2));
+[sos, g] = zp2sos(z, p, k);                 % second-order sections: the transfer function is ill-conditioned at high rates
+y = filtfilt(sos, g, x);
 ys = sort(y); n = numel(ys);
 [~, lp] = findpeaks(y, 'MinPeakProminence', 0.6*(ys(ceil(0.75*n)) - ys(ceil(0.25*n))), 'MinPeakDistance', round(1.5*fs));
 nb = numel(lp);

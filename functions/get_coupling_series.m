@@ -117,6 +117,24 @@ end
 
 % Regions
 regions = make_regions(opt.regions, chanlocs, nChan);
+% Flat channels (e.g. the reference) have no power, log10(0) = -Inf: left
+% out of their region; a region with only flat channels is dropped
+flat = ~(max(X, [], 2, 'omitnan') - min(X, [], 2, 'omitnan') > 0);
+if any(flat)
+    for ir = numel(regions):-1:1
+        keep = ~flat(regions(ir).chans);
+        if all(keep), continue; end
+        lab = cellstr(regions(ir).labels);
+        if ~any(keep)
+            warning('BrainBeats:coupling', 'Region %s left out: its channels are flat.', regions(ir).name);
+            regions(ir) = [];
+        else
+            warning('BrainBeats:coupling', 'Region %s: flat channel(s) %s left out.', regions(ir).name, strjoin(lab(~keep), ', '));
+            regions(ir).chans = regions(ir).chans(keep); regions(ir).labels = lab(keep);
+        end
+    end
+    if isempty(regions), error('get_coupling_series: every region''s channels are flat.'); end
+end
 nr = numel(regions);
 
 % Short gaps (e.g. ASR bursts) bridged for the filters only: linear
