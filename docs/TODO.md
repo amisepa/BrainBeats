@@ -3,21 +3,22 @@
 Open items only. What was done, with its numbers, is in CHANGELOG.md, docs/methods.md and the
 headers of the test and validation scripts.
 
-## v1.7 release (tagged 2026-12-16): left to do by hand
+## v1.7.1 release (tagged 2026-12-16): left to do by hand
 - [ ] Click through the GUI in the MATLAB desktop (EEGLAB runs eeglab/plugins/BrainBeats, a
       clone: `git pull` there first after each push): 'BrainBeats' in the EEGLAB menu bar, main
       window (Load dataset / Sample dataset, analysis, heart channels and the '...' list,
       'Perform analysis on'), parameters window for HEP and for features (heart artifact
-      removal options, PPG pulse arrival time options), and that the HEP output appears as a
-      new dataset. Automated tests check the parameters and the history command but draw no
+      removal options, PPG pulse arrival time options) and for brain-heart coupling, the
+      coupling report and its interactive view window after a run with plots on, and that the
+      HEP output appears as a new dataset. Automated tests check the parameters and the history command but draw no
       window.
 - [ ] ASCENT 2.1 or later on the EEGLAB extension manager, under the name 'ASCENT': BrainBeats
       installs it from there for the fuzzy entropy and fractal dimension (it is only on GitHub
       now). Rename ASCENT's compute_psd first: BrainBeats 1.5-1.6 (1.5 is on the extension
       manager) has a compute_psd with another signature, and whichever comes first on the path
       breaks the other plugin.
-- [ ] GitHub release of the tag `eeglab_brainbeats_v1.7` (zip), then the EEGLAB extension
-      manager (version 1.7 and the zip link).
+- [ ] GitHub release of the tag `eeglab_brainbeats_v1.7.1` (zip; v1.7 needs no release of its
+      own), then the EEGLAB extension manager (version 1.7.1 and the zip link).
 
 ## Brain-heart coupling (branch brain-heart, merged for v1.7 on 2026-12-16)
 - [ ] Transfer entropy is liberal family-wise: some TE link at q < .05 in 10.9% of 1000

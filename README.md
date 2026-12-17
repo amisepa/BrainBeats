@@ -176,6 +176,13 @@ view_coupling(C)                    % interactive view of all measures
 </p>
 <p align="center"><em>Coupling report of sub-047 (resting state, respiration from the ECG): the links per region and their tests, the comodulation coherence per band, the strongest links and the quality checks.</em></p>
 
+With the plots on (from the BrainBeats window or `'vis_outputs',true`), the interactive view opens in its own MATLAB window after the report; `view_coupling(C)` opens it again. Buttons choose the measure (coherence and partial coherence per channel; total and direct Granger causality, transfer entropy and respiration per region), the EEG band, the heart rhythm (LF, HF) and the layout (the channels in a ring around the heart, or on the scalp). Click a channel or a region for its spectrum and values; a table sets all the measures of a band side by side, with a reading per region. File > Save the view keeps it as one HTML file that opens in any web browser, with its buttons; Save figure writes the figure as SVG. With `'save',true`, the view is also saved next to the data (`<file>_coupling_view.html`).
+
+<p align="center" width="100%">
+  <img width="90%" alt="Interactive view of the brain-heart coupling" src="figures/coupling_view.png">
+</p>
+<p align="center"><em>The interactive view of sub-047, on the direct Granger causality: theta power and the slow (LF) heart rhythm. Arrows point in the direction tested; dashed: significant before correction only (here frontal and posterior theta -> heart, as in the report); solid: after correction (none in this recording).</em></p>
+
 The measures, their tests and their validation on simulated and real recordings: [docs/methods.md](docs/methods.md#3-brain-heart-coupling).
 
 ### Outputs

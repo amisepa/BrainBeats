@@ -2,7 +2,8 @@ function make_readme_figures(runs)
 % MAKE_README_FIGURES - Regenerate the README figures from the sample data.
 %
 % Saves the BrainBeats window, then runs HEP (ECG, and PPG with the pulse
-% arrival time corrected; channels and ICs) and brain-heart coupling on
+% arrival time corrected; channels and ICs) and brain-heart coupling (the
+% report, and the interactive view captured from its MATLAB window) on
 % sample_data/sub-047_rest.set (a clearer heartbeat-evoked response than the
 % tutorial dataset), features on sample_data/dataset.set, and heart rhythm
 % coherence on sample_data/sub-022_ses-2_meditation.set, with the plots on, and saves the
@@ -154,10 +155,14 @@ for r = 1:numel(runs)
         case 'coupling'
             % Respiration from the ECG (no respiration channel in the file)
             EEG = pop_select(EEG,'nochannel',{'PPG'});
-            brainbeats_process(EEG,'analysis','coupling','heart_signal','ECG', ...
+            C = brainbeats_process(EEG,'analysis','coupling','heart_signal','ECG', ...
                 'heart_channels',{'ECG'},'clean_eeg',true,'coupling_resp','ecg', ...
                 'vis_cleaning',false,'vis_outputs',true,common{:});
             save_fig(byname('Brain-heart coupling report',1), outdir, 'coupling_report.png', 'export');
+            % The interactive view in its MATLAB window, on the direct Granger
+            % causality (the page picks the band and heart rhythm with links)
+            vf = view_coupling(C, fullfile(tempdir,'bb_readme_view.html'), struct('show',false,'heart_signal','ecg'));
+            save_view(vf, 'gc', fullfile(outdir,'coupling_view.png'));
 
         case 'features'
             % Both feature figures end up named 'Visualization of features':
@@ -233,6 +238,27 @@ if isempty(figs), figs = []; return, end
 [~, order] = sort([figs.Number]);
 figs = figs(order);
 
+
+function save_view(file, measure, out)
+% Captures the view's window as VIEW_COUPLING opens it (uifigure with the
+% page), opened on another measure than its default: a copy of the page
+% with its initial state changed. Works under 'matlab -batch' too.
+txt = fileread(file);
+old = 'const st = {q: D.resp ? ''pcoh'' : ''coh'',';
+if ~contains(txt, old)
+    warning('coupling_view.png not saved: the initial state of view_coupling.html changed'); return
+end
+txt = strrep(txt, old, sprintf('const st = {q: ''%s'',', measure));
+tmp = [tempname '.html'];
+fid = fopen(tmp, 'w', 'n', 'UTF-8'); fwrite(fid, txt, 'char'); fclose(fid);
+f = uifigure('Name', 'BrainBeats: Brain-heart coupling', 'Position', [60 60 1260 960]);
+g = uigridlayout(f, [1 1], 'Padding', 0);
+uihtml(g, 'HTMLSource', tmp);
+uimenu(uimenu(f, 'Text', 'File'), 'Text', 'Save the view...');
+drawnow; pause(20); drawnow             % the page draws after it loads
+exportapp(f, out);
+delete(f); delete(tmp);
+fprintf('Saved %s\n', out);
 
 function save_fig(fig, outdir, file, mode)
 % mode 'export': axes content at 150 dpi; 'frame': the figure as on screen,

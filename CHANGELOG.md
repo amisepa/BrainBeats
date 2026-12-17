@@ -2,6 +2,11 @@
 
 What changed in each version, and how it changes results. The newest version first.
 
+## v1.7.1 (2026-12-16)
+
+- Brain-heart coupling: the conditional Granger causality figure marked a link significant when its bootstrap p was below .05 before correction, so it could show links the report and the interactive view call not significant (on the tutorial recording it marked 4 links, none significant after correction). It now marks them as they do: * after correction (FDR q < .05), + before correction only (F-test p < .05), o pairwise only. The results themselves do not change.
+- README tutorial: the interactive view of the coupling, which opens in its own MATLAB window after the report (`view_coupling`).
+
 ## v1.7 (2026-12-16)
 
 New: brain-heart coupling, which replaces the experimental brain-heart coherence. HEP: decomposition, statistics, time-frequency and new outputs. Results of HEP analyses change, and so does fuzzy entropy:

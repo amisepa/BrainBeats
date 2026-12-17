@@ -9,9 +9,11 @@
 %
 % Figures:
 %   1. Conditional Granger causality, EEG -> heart and heart -> EEG
-%      (regions x bands). * = significant (p < .05, bootstrap, or F-test
-%      without bootstrap); o = significant pairwise only: the link runs
-%      through the other variables (respiration, other bands).
+%      (regions x bands), marked as in the report and the interactive
+%      view (COUPLING_LINKS): * = significant after correction (FDR q <
+%      .05); + = F-test p < .05 before correction only; o = significant
+%      pairwise only: the link runs through the other variables
+%      (respiration, other bands).
 %   2. Spectral conditional GC over the modulation frequencies (0-1 Hz;
 %      LF and HF shaded), one line per region, dotted: 95th percentile of
 %      the bootstrap null.
@@ -24,6 +26,7 @@
 function plot_coupling(out, S)
 
 t = out.table;
+if ~ismember('q', t.Properties.VariableNames), t.q = t.p_F; end   % results from before the FDR column
 regs = unique(t.region, 'stable');
 bands = unique(t.band(~strcmp(t.band,'')), 'stable');
 nr = numel(regs); nb = numel(bands);
@@ -32,7 +35,7 @@ figs0 = findall(groot, 'Type', 'figure');
 % 1. Conditional GC maps
 figure('Color','w','Name','Brain-heart coupling: conditional Granger causality','NumberTitle','off');
 dirs = {'EEG -> heart', 'heart -> EEG'};
-G = nan(nr, nb, 2); sig = false(nr, nb, 2); med = false(nr, nb, 2);
+G = nan(nr, nb, 2); sig = false(nr, nb, 2); unc = sig; med = sig;
 for r = 1:nr
     for b = 1:nb
         for d = 1:2
@@ -42,9 +45,10 @@ for r = 1:nr
             c = sel & strcmp(t.model, 'conditional'); pw = sel & strcmp(t.model, 'pairwise');
             if ~any(c), continue; end
             G(r,b,d) = t.value(c);
-            pc = t.p(c); if isnan(pc), pc = t.p_F(c); end
-            sig(r,b,d) = pc < 0.05;
-            med(r,b,d) = ~sig(r,b,d) && t.p(pw) < 0.05;
+            p = t.p_F(c);                                  % the p-value the FDR (q) corrects
+            sig(r,b,d) = t.q(c) < 0.05;
+            med(r,b,d) = ~sig(r,b,d) && p >= 0.05 && any(pw) && t.p_F(pw) < 0.05;
+            unc(r,b,d) = ~sig(r,b,d) && p < 0.05;
         end
     end
 end
@@ -53,12 +57,13 @@ for d = 1:2
     subplot(1,2,d)
     imagesc(G(:,:,d), [0 cmax]); colormap(gca, parula); hold on
     [rr, bb] = find(sig(:,:,d)); text(bb, rr, '*', 'HorizontalAlignment','center', 'FontSize',18, 'Color','w', 'FontWeight','bold');
+    [rr, bb] = find(unc(:,:,d)); text(bb, rr, '+', 'HorizontalAlignment','center', 'FontSize',16, 'Color','w', 'FontWeight','bold');
     [rr, bb] = find(med(:,:,d)); plot(bb, rr, 'wo', 'MarkerSize', 10, 'LineWidth', 1.5);
     set(gca, 'XTick', 1:nb, 'XTickLabel', bands, 'YTick', 1:nr, 'YTickLabel', regs, 'TickLength', [0 0]);
     title(dirs{d}); cb = colorbar; ylabel(cb, 'GC (log ratio)');
 end
 sgtitle({'Conditional Granger causality (given the other bands and respiration)', ...
-    '* significant;  o pairwise only (mediated by the other variables)'}, 'FontSize', 10);
+    '* significant (FDR q < .05);  + p < .05 before correction only;  o pairwise only (mediated by the other variables)'}, 'FontSize', 10);
 
 % 2. Spectral GC
 sp = out.spectra; f = out.freqs;
