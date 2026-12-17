@@ -36,6 +36,19 @@
 %   'gpu'            - GPU computing for the EEG features and cleaning
 %                      (default false)
 %   'gong'           - play a sound when done (default true)
+%   'datatype'       - 'auto' (default), 'eeg' or 'ieeg'. Intracranial EEG
+%                      (sEEG, ECoG; 'auto': a dataset from the iEEGLAB plugin,
+%                      or at least half of the channels typed SEEG, ECOG or
+%                      DBS) is analysed contact by contact, 'hep' only, on
+%                      data preprocessed beforehand ('clean_eeg' off: bad
+%                      contacts, line noise, 0.5-Hz high-pass and a bipolar or
+%                      Laplacian montage, e.g. with iEEGLAB). Channels whose
+%                      type is not a contact type are left out. No scalp ROI
+%                      or maps: the HEP of all contacts against the surrogates
+%                      (contacts x latencies), the contacts given in 'hep_roi'
+%                      or else the contact with the strongest HEP for the
+%                      single-contact plots (display only: the surrogate test
+%                      is family-wise over all contacts).
 %   Sampling rate: at most 1024 Hz, 512 Hz recommended (higher rates only cost
 %   memory and time). Above 1024 Hz the command line stops with an error
 %   (EEG = pop_resample(EEG, 512) first); above 512 Hz it warns. The GUI asks.
@@ -127,6 +140,14 @@
 %                        changed during the recording (default true; CFA_MAP):
 %                        EEG.brainbeats.cfa, with notes on how to use it; with
 %                        'save', also <file>_HEP_CFA.png and _HEP_CFA.txt.
+%   'hep_winsor'       - each channel's continuous data winsorized at this many
+%                        robust SDs (median +/- k x 1.4826 x MAD) before the HEP,
+%                        HRSP, HRPC and surrogates are computed, the same for
+%                        real and surrogate heartbeats (default 10 for
+%                        intracranial EEG, whose interictal discharges make the
+%                        surrogate HEPs heavy-tailed and the max statistic blind;
+%                        0 = off, the default for scalp EEG). The HEP epochs of
+%                        the output are not winsorized.
 %   Each heartbeat's baseline voltage ('hep_baseline_win') and band power
 %   before the QRS are stored in EEG.brainbeats.prestim (and, with 'save', the
 %   ROI values in <file>_HEP_beats.csv), for group-level covariates or
@@ -399,6 +420,16 @@ end
 % Other auxiliary channels would bias EEG preprocessing and features
 % (detection based on channel labels only)
 idx = contains(lower({EEG.chanlocs.labels}), {'ecg' 'ekg' 'ppg' 'aux' 'gsr' 'eda' 'eog' 'emg'});
+if params.ieeg
+    % intracranial: by channel type, no question (the types say what each
+    % channel is; scalp EEG recorded with the contacts goes too)
+    idx = ~bb_ieeg_contacts(EEG);
+    if any(idx)
+        fprintf('Intracranial EEG: leaving out the channels that are not contacts (by type): %s\n', strjoin({EEG.chanlocs(idx).labels}));
+        EEG = pop_select(EEG,'nochannel',find(idx));
+    end
+    idx = false;
+end
 if any(idx)
     auxChan = strjoin({EEG.chanlocs(idx).labels});
     opts.Interpreter = 'tex';
@@ -1042,7 +1073,10 @@ switch params.analysis
     case 'hep'
         hepArgs = argstr(params, {'hep_level' 'hep_roi' 'hep_window' ...
             'hep_baseline_win' 'hep_tf_freqs' 'hep_surrogates' 'hep_surr_stat' 'hep_tf_power' ...
-            'hep_cfa' 'ppg_transit' 'keep_heart'});
+            'hep_cfa' 'hep_winsor' 'ppg_transit' 'keep_heart'});
+        if isfield(params,'datatype') && ~strcmp(params.datatype,'auto')
+            hepArgs = [argstr(params, {'datatype'}) hepArgs];
+        end
         com = sprintf('EEG = brainbeats_process(EEG,''analysis'',''hep'',%s%s%s%s%s);', ...
             heartArgs, heartOpts, cleanOpts, hepArgs, common);
     case 'features'

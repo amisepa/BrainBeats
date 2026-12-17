@@ -37,6 +37,7 @@ if abort, return; end
 abort = true;
 isHEP = strcmp(params.analysis,'hep');
 isECG = strcmp(params.heart_signal,'ecg');
+isIEEG = bb_is_ieeg(EEG);   % intracranial: no cleaning here, no scalp ROI
 
 %% Parameters window
 % Popup lists (the first item is the default unless 'value' says otherwise)
@@ -59,6 +60,11 @@ winlen = '2';
 eegnorm = {'None (uV^2/Hz)' 'Decibels (default)' 'Relative power (share of the total power)'};
 asynorm = {'None' 'Divided by total power'};
 roiDefault = 'F1 F2 F3 F4 Fz FC1 FC2 FC3 FC4 FCz C1 C2 C3 C4 Cz';
+roiText = 'ROI channels (plots):';
+if isIEEG
+    roiDefault = '';
+    roiText = 'Contacts of the plots (empty: the strongest HEP):';
+end
 % None first (default and recommended, see the README); the last three need the ECG
 heartRemovals = {'None (recommended, see the README)' 'ICA: ICLabel heart components' ...
     'ICA: cardiac components found by CARACAS (SASICA)' 'ICA: components correlated with the ECG' ...
@@ -113,9 +119,13 @@ else
 end
 L = [L {{}}]; G = [G {1}];
 
-% EEG preprocessing
+% EEG preprocessing (scalp EEG only)
 hp = '1'; lp = '40';
 if isHEP, hp = '0.5'; lp = '30'; end
+if isIEEG
+    L = [L {{'style' 'text' 'string' 'Intracranial EEG: no cleaning here. Preprocess it first (bad contacts, line noise, 0.5-Hz high-pass, bipolar or Laplacian montage), e.g. with iEEGLAB.' 'fontangle' 'italic'}} {{}}];
+    G = [G {1 1}];
+else
 L = [L {{'style' 'checkbox' 'string' 'Preprocess the EEG' 'fontweight' 'bold' 'tag' 'clean_eeg' 'callback' cbEEG 'value' 1}}];
 G = [G {1}];
 L = [L {{} {'style' 'text' 'string' 'Artifact removal:'} {'style' 'popupmenu' 'string' cleanMethods 'tag' 'clean_method' 'userdata' 'clean_eeg'}}];
@@ -138,6 +148,7 @@ else
 end
 L = [L {{} {'style' 'text' 'string' 'ICA method:'} {'style' 'popupmenu' 'string' icaMethods 'tag' 'icamethod' 'value' 2 'userdata' 'clean_eeg'}} {{}}];
 G = [G {row3 1}];
+end
 
 % HEP
 if isHEP
@@ -146,7 +157,7 @@ if isHEP
         {{} {'style' 'text' 'string' 'Baseline window of the exported pre-R values (ms; no correction):'} {'style' 'edit' 'string' '[-150 -50]' 'tag' 'hep_baseline_win'}}];
     G = [G {1 row4 row3}];
     if ~isfield(params,'hep_level') || ~strcmp(params.hep_level,'ics')
-        L = [L {{} {'style' 'text' 'string' 'ROI channels (plots):'} {'style' 'edit' 'string' roiDefault 'tag' 'hep_roi'} {'style' 'pushbutton' 'string' '...' 'callback' cbROI}}];
+        L = [L {{} {'style' 'text' 'string' roiText} {'style' 'edit' 'string' roiDefault 'tag' 'hep_roi'} {'style' 'pushbutton' 'string' '...' 'callback' cbROI}}];
         G = [G {row4}];
     end
     L = [L {{} {'style' 'text' 'string' 'HRSP and HRPC frequency range (Hz):'} {'style' 'edit' 'string' '[4 30]' 'tag' 'hep_tf_freqs'}} ...
@@ -196,6 +207,7 @@ abort = false;
 %% Convert the GUI values to BRAINBEATS_PROCESS parameters
 f = fieldnames(p2);
 for i = 1:numel(f), params.(f{i}) = p2.(f{i}); end
+if isIEEG, params.clean_eeg = false; end
 
 num = @(v) str2num(v); %#ok<ST2NM>
 logicals = {'clean_eeg' 'keep_heart' 'hep_cfa' 'hrv_features' 'hrv_time' 'hrv_frequency' 'hrv_nonlinear' ...

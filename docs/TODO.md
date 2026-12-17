@@ -48,6 +48,20 @@ headers of the test and validation scripts.
       sleep); a paced-breathing recording.
 - [ ] Python: keep view_coupling.html identical in both (test_view_coupling checks it).
 
+## Intracranial EEG (branch ieeg, 2026-12-16)
+- [ ] Pulse artifact: a heartbeat-locked sEEG response that reverses between adjacent bipolar
+      pairs is local, so not volume-conducted ECG, but arterial pulsation near large vessels
+      (insula, MCA branches) is also local and heartbeat-locked. Find a check (a pulse or blood
+      pressure channel; the delay of the response against the pulse arrival; contacts' distance
+      to vessels) before reading such a response as neural.
+- [ ] Winsor default (10 robust SD) rests on one participant (ds004696 sub-07, 20 shifted
+      beat trains). Repeat the false-positive check on more iEEG recordings and with 1000
+      simulated nulls before release.
+- [ ] Features and coupling analyses on iEEG (refused for now); the GUI's main window on iEEG
+      data (not clicked through).
+- [ ] Patients' heart rates are often high (90-120 bpm in ds004696): the default HEP window
+      [-300 600] rejects most beats; consider 'hep_window','adaptive' as the iEEG default.
+
 ## v2.0: step-based redesign (decided 2026-11-06, own branch)
 - Steps instead of exclusive analyses: heart (beats, QA, RR cleaning, PPG transit), EEG
   cleaning, optional heart-component removal, then any subset of measures (HEP with

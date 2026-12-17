@@ -7,7 +7,7 @@
 
 BrainBeats is an EEGLAB plugin to analyze EEG together with an ECG or PPG recorded at the same time, for brain-heart research. It works from its own menu in EEGLAB or from the command line, and provides:
 
-1. **Heartbeat-locked EEG**: heartbeat-evoked potentials (HEP), with their time-frequency power (HRSP) and phase consistency (HRPC), on channels or independent components, tested against surrogate heartbeats, with the heart's own electrical artifact measured.
+1. **Heartbeat-locked EEG**: heartbeat-evoked potentials (HEP), with their time-frequency power (HRSP) and phase consistency (HRPC), on channels or independent components, tested against surrogate heartbeats, with the heart's own electrical artifact measured. Also on intracranial EEG (sEEG, ECoG), contact by contact.
 2. **Heart rate variability (HRV) and EEG features** in the time, frequency and nonlinear domains, with heart rhythm coherence and alpha asymmetry.
 3. **Brain-heart coupling** between the slow fluctuations of EEG power and the heart period, with respiration as a confound: how strong (comodulation coherence, with respiration partialled out), at what delay, and which way (Granger causality, transfer entropy), directly or through respiration.
 
@@ -185,6 +185,36 @@ With the plots on (from the BrainBeats window or `'vis_outputs',true`), the inte
 
 The measures, their tests and their validation on simulated and real recordings: [docs/methods.md](docs/methods.md#3-brain-heart-coupling).
 
+### 7. Intracranial EEG (sEEG, ECoG)
+
+BrainBeats runs the HEP analysis on intracranial recordings, contact by contact. Data from the [iEEGLAB](https://github.com/sccn/iEEGLAB) plugin, or with at least half of the channels typed SEEG, ECOG or DBS, are recognized as intracranial (`'datatype'` forces it either way). Preprocess the contacts first (bad contacts, line noise, 0.5-Hz high-pass, a bipolar or Laplacian montage) with the ECG kept out of these steps, and run BrainBeats with `'clean_eeg'` off: its cleaning (bad channels by correlation, average reference, ASR, ICLabel) is made for scalp EEG and is refused on intracranial data.
+
+```matlab
+% iEEGLAB: the recording with its ECG, the ECG set aside, contacts preprocessed, bipolar montage
+EEG = ieeglab_import(file, 'types', {'SEEG','ECG'});
+EEG = ieeglab_load(EEG, struct());
+isECG = ismember(upper({EEG.chanlocs.type}), {'ECG','EKG'});
+ECG = pop_select(EEG, 'channel', find(isECG));
+EEG = ieeglab_preprocess(pop_select(EEG, 'nochannel', find(isECG)), struct('apply_highpass',true, 'highpass',0.5, ...
+    'apply_notch',true, 'notch',60, 'line_method','fit', 'remove_bad_channels',true, 'apply_epoch',false, ...
+    'apply_car',false, 'apply_baseline',false, 'plot',false));
+EEG = ieeglab_apply_montage(EEG, ieeglab_montage(EEG, 'bipolar'), false);
+EEG.data(end+1,:) = ECG.data(1,:);                     % the ECG back, then 512 Hz
+EEG.chanlocs(end+1).labels = ECG.chanlocs(1).labels; EEG.chanlocs(end).type = 'ECG';
+EEG.nbchan = size(EEG.data,1); EEG = pop_resample(eeg_checkset(EEG), 512);
+
+% BrainBeats: HEP, HRSP and HRPC of every contact against surrogate heartbeats
+HEP = brainbeats_process(EEG, 'analysis','hep', 'heart_signal','ecg', 'heart_channels',{ECG.chanlocs(1).labels}, ...
+    'clean_eeg',false, 'hep_surrogates',100);
+```
+
+<p align="center" width="100%">
+  <img width="90%" alt="Heartbeat-evoked responses of an sEEG recording" src="figures/ieeg_hep.png">
+</p>
+<p align="center"><em>OpenNeuro ds004696 sub-07 at rest (Ojeda Valencia et al., 2024; 168 bipolar pairs, 430 heartbeats). (a) HEP of every pair against 1000 surrogate heartbeat trains (z), outlined where family-wise significant; (b) the two pairs of lead LK, with the 95% range of their surrogates and the ECG (grey); (c) HRSP and (d) HRPC of LK4-LK5. The response starts before the R-peak, and without a pulse recording it cannot be told apart from arterial pulsation (see Good to know). Script: iEEGLAB's <a href="https://github.com/sccn/iEEGLAB/blob/main/validation/hep_brainbeats_ds004696.m">validation/hep_brainbeats_ds004696.m</a>.</em></p>
+
+On intracranial data there are no scalp maps or scalp ROI: the HEP figure shows every contact against the latencies, the QRS map is given per contact, and the single-contact plots show `'hep_roi'` or else the contact with the largest effect after 150 ms (for display; the test is family-wise over all contacts). Channels that are not contacts (ECG, scalp EEG, triggers) are left out by their type.
+
 ### Outputs
 
 - Everything is in `EEG.brainbeats` (or `HEP.brainbeats`): parameters, heartbeats and their quality, features, HEP, HRSP, HRPC, surrogate statistics, brain-heart coupling, QRS map, and values of each heartbeat before its QRS for group-level models.
@@ -198,6 +228,10 @@ The measures, their tests and their validation on simulated and real recordings:
 - The heart artifact is not removed by default. On our test data, every removal method either found nothing to remove or also removed heartbeat-locked brain activity. Check the QRS map (`HEP.brainbeats.cfa`) and the heart-locked amplitudes BrainBeats prints, and compare the ECG between conditions. The removal options and the measurements are in [docs/methods.md](docs/methods.md#heart-artifact).
 - The surrogate control (`'hep_surrogates'`, `HEP.brainbeats.surrogate`) tests whether the HEP is locked to the heartbeats. It does not test a brain origin (the heart artifact is heartbeat-locked too) or a difference between conditions.
 - Without `'clean_eeg'`, the EEG must already be high-pass filtered: BrainBeats stops otherwise.
+
+**Intracranial EEG** (section 7)
+- Interictal discharges give sEEG heavy tails, which make the surrogate HEPs heavy-tailed and the max statistic blind (on ds004696 sub-07, threshold |z| = 10.2). BrainBeats clips each contact's data at 10 robust SDs before the HEP measures and their surrogates, for real and surrogate heartbeats alike (`'hep_winsor'`, 0 to turn off): 0.18% of the samples there, threshold 4.7, and no family-wise point in 200 time-shifted heartbeat trains. The share clipped is in `HEP.brainbeats.preprocessings.hep_winsor`.
+- A heartbeat-locked response in a contact is not yet a neural one. Near 0 ms and following the ECG, it is the QRS complex reaching a bipolar pair; local, starting before the R-peak or in white matter, it may be arterial pulsation. Check the latency, the polarity along the lead, the HEP before the R-peak, and record a pulse (PPG) if you can.
 
 **HRV features** (`'analysis','features'`, `EEG.brainbeats.features.HRV`, sections 4 and 5)
 - Occasional ectopic beats are corrected. Frequent ones (e.g. bigeminy) or atrial fibrillation give a warning: all HRV values are then unreliable.

@@ -12,6 +12,7 @@ results and the date they were obtained). Run them from this folder, with EEGLAB
 | `test_gui_params.m` | GUI defaults and mappings for every analysis without opening windows, and one GUI-driven run with its history command | ~5 min |
 | `test_hep_figures.m` | Content of the HEP figures (drawn invisible) | ~5 min |
 | `test_eeglab_menu.m` | The 'BrainBeats' menu of EEGLAB stays usable after a HEP run (opens EEGLAB) | ~5 min |
+| `test_ieeg_hep.m` | Intracranial EEG: detection, refusal of 'clean_eeg' and IC level, non-contact channels left out, the 'hep_winsor' default, a response planted in two contacts found and none in ten noise contacts, the figures | ~5 min |
 | `test_compute_hep_tf.m` | HEP/HRSP/HRPC and surrogate statistics on synthetic data (no EEGLAB needed) | ~2 min |
 | `test_clean_rr_ectopic.m` | Ectopic-beat replacement and RR_ALTERNATION on synthetic RR series | seconds |
 | `test_thresholds.m` | Thresholds that must not depend on the data's units (rank, ECG flatline, PPG clipping) | seconds |

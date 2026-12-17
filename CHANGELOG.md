@@ -2,6 +2,11 @@
 
 What changed in each version, and how it changes results. The newest version first.
 
+## Unreleased
+
+- Intracranial EEG (sEEG, ECoG, DBS) for the HEP analysis. BrainBeats treats data as iEEG when they come from iEEGLAB (EEG.ieeglab) or when at least half of the channels are typed SEEG, ECOG, DBS or IEEG ('datatype': 'auto', 'eeg' or 'ieeg'). On iEEG, only the HEP analysis runs, on channels (not ICs), on data preprocessed beforehand (e.g. with iEEGLAB; 'clean_eeg' must be false). Channels that are not contacts are left out by type, without asking. There are no scalp maps: the HEP figure shows all contacts against the latencies (z against the surrogate heartbeats, family-wise points outlined), the QRS map is drawn per contact, and the HEP, HRSP and HRPC plots show 'hep_roi' or else the contact with the largest effect after 150 ms. The significance shown stays family-wise over all contacts.
+- New 'hep_winsor': each channel's continuous data are clipped at this many robust SDs (1.4826 x MAD) before the HEP, HRSP, HRPC and their surrogates, the same for real and surrogate heartbeats (default 10 for iEEG, 0, off, for EEG, which keeps earlier results). Interictal discharges give sEEG heavy tails (median kurtosis 11 on ds004696), which raised the max-statistic threshold to |z| 10.2; clipping 0.18% of the samples brought it to 4.7, and on 200 heartbeat trains shifted in time no point was family-wise. The share clipped per channel is in EEG.brainbeats.preprocessings.hep_winsor.
+
 ## v1.7.1 (2026-12-16)
 
 - Brain-heart coupling: the conditional Granger causality figure marked a link significant when its bootstrap p was below .05 before correction, so it could show links the report and the interactive view call not significant (on the tutorial recording it marked 4 links, none significant after correction). It now marks them as they do: * after correction (FDR q < .05), + before correction only (F-test p < .05), o pairwise only. The results themselves do not change.
