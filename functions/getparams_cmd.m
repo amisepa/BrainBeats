@@ -95,6 +95,17 @@ if ~params.heart && any(strcmp(params.analysis, {'hep' 'coupling'}))
     error("The '%s' analysis needs a heart signal: 'heart_signal' cannot be 'off'.", params.analysis)
 end
 
+% Scalp EEG or intracranial EEG (sEEG, ECoG): 'auto' decides from the
+% dataset in RUN_CHECKS (BB_IS_IEEG)
+idx = find(strcmpi(keys,'datatype'));
+params.datatype = 'auto';
+if ~isempty(idx)
+    params.datatype = lower(char(varargin{idx+1}));
+    if ~any(strcmp(params.datatype, {'auto' 'eeg' 'ieeg'}))
+        error('BrainBeats:input', "'datatype' must be 'auto', 'eeg' or 'ieeg'.")
+    end
+end
+
 %% Brain-heart coupling
 
 if strcmp(params.analysis, 'coupling')
@@ -327,6 +338,15 @@ if params.heart
     idx = find(strcmpi(keys,'hep_roi'));
     if ~isempty(idx)
         params.hep_roi = cellstr(varargin{idx+1});
+    end
+    % winsorizing of each channel before the HEP measures and surrogates,
+    % in robust SDs (default: 10 for intracranial EEG, 0 = off for scalp EEG)
+    idx = find(strcmpi(keys,'hep_winsor'));
+    if ~isempty(idx)
+        params.hep_winsor = varargin{idx+1};
+        if ~(isnumeric(params.hep_winsor) && isscalar(params.hep_winsor) && params.hep_winsor >= 0)
+            error("'hep_winsor' must be a number of robust SDs (e.g. 10), or 0 for none.")
+        end
     end
 
     % PPG pulse arrival time, to shift PPG beats back to the heartbeats for
@@ -715,11 +735,11 @@ end
 
 function k = known_keys()
 % Inputs of BRAINBEATS_PROCESS
-k = {'heart_signal' 'heart_channels' 'beat_latencies' 'analysis' 'keep_heart' ...
+k = {'heart_signal' 'heart_channels' 'beat_latencies' 'analysis' 'datatype' 'keep_heart' ...
     'ecg_searchback' 'ecg_bandpass' 'ecg_peakthresh' 'ecg_refperiod' 'ecg_polarity' ...
     'ecg_adaptive_pol' 'ppg_bandpass' 'ppg_height_method' 'ppg_polarity' 'ppg_detect_mode' 'ppg_transit' 'ectopic_rule' ...
     'conf_thresh' 'heart_removal' 'ecg_corr' 'ssp_n' 'hep_baseline' 'hep_baseline_win' 'hep_window' ...
-    'hep_tf_freqs' 'hep_surrogates' 'hep_surrogate_mode' 'hep_surr_stat' 'hep_tf_power' 'hep_cfa' 'hep_level' 'hep_roi' ...
+    'hep_tf_freqs' 'hep_surrogates' 'hep_surrogate_mode' 'hep_surr_stat' 'hep_tf_power' 'hep_cfa' 'hep_level' 'hep_roi' 'hep_winsor' ...
     'coupling_resp' 'coupling_regions' 'coupling_bands' 'coupling_cfa' 'coupling_grid' 'coupling_fs' ...
     'coupling_window' 'coupling_maxlag' 'coupling_nboot' 'coupling_vascular' 'coupling_ppg' ...
     'coupling_comod' 'coupling_comod_nnull' 'coupling_comod_seglen' ...

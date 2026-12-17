@@ -37,6 +37,31 @@ if length(size(EEG.data)) ~= 2
     err = true; return
 end
 
+% Intracranial EEG (sEEG, ECoG): HEP only, on data preprocessed beforehand.
+% Every cleaning step of BrainBeats assumes scalp EEG: bad channels by their
+% correlation with the others, average or REST reference, ASR, ICLabel
+% (trained on scalp ICs). iEEG is cleaned contact by contact instead
+% (clinician-marked bad contacts, line noise, high-pass) and re-referenced
+% locally (bipolar or Laplacian montage), e.g. with the iEEGLAB plugin.
+if ~isfield(params,'datatype') || isempty(params.datatype), params.datatype = 'auto'; end
+params.ieeg = bb_is_ieeg(EEG, params.datatype);
+if params.ieeg
+    fprintf('Intracranial EEG: channels are analysed as contacts (no scalp maps, no scalp ROI). \n')
+    msg = '';
+    if ~isfield(params,'analysis') || ~strcmp(params.analysis,'hep')
+        msg = "BrainBeats analyses intracranial EEG with 'analysis','hep' only.";
+    elseif isfield(params,'clean_eeg') && params.clean_eeg
+        msg = ['''clean_eeg'' is for scalp EEG (correlation-based bad channels, average reference, ASR, ICLabel). ' ...
+            'Preprocess intracranial EEG first (bad contacts, line noise, 0.5-Hz high-pass, bipolar or Laplacian ' ...
+            'montage; e.g. with the iEEGLAB plugin) and run BrainBeats with ''clean_eeg'' off.'];
+    elseif isfield(params,'hep_level') && ~strcmp(params.hep_level,'channels')
+        msg = "'hep_level' 'ics'/'both' is for scalp EEG (ICLabel classifies scalp components): use 'channels' for intracranial EEG.";
+    end
+    if ~isempty(msg)
+        bb_fail(isCmd, msg); err = true; return
+    end
+end
+
 % Sampling rate: at most 1024 Hz, 512 Hz recommended. Higher rates only cost
 % memory and time (surrogate HEPs, ICA, nonlinear features); at 512 Hz the
 % R-peaks are located within 2 ms. Above 1024 Hz: an error on the command
@@ -269,6 +294,9 @@ function r = offset_ratio(EEG, params)
 % channels excluded)
 lab = {EEG.chanlocs.labels};
 eeg = ~contains(lower(lab), {'ecg' 'ekg' 'ppg' 'aux' 'gsr' 'eda' 'eog' 'emg'});
+if isfield(params,'ieeg') && params.ieeg
+    eeg = bb_ieeg_contacts(EEG);   % by channel type: contact names can contain 'eda', 'emg'...
+end
 if isfield(params,'heart_channels') && ~isempty(params.heart_channels)
     eeg = eeg & ~ismember(lab, cellstr(params.heart_channels));
 end

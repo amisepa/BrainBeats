@@ -226,6 +226,7 @@ if isfield(params,'hep_tf_power') && ~isempty(params.hep_tf_power), tfPower = pa
 doCFA = ~isfield(params,'hep_cfa') || isempty(params.hep_cfa) || params.hep_cfa;
 blWin = [-150 -50];    % ms: ends before the QRS onset
 if isfield(params,'hep_baseline_win') && ~isempty(params.hep_baseline_win), blWin = params.hep_baseline_win; end
+isIEEG = isfield(params,'ieeg') && params.ieeg;   % intracranial contacts: no scalp maps or scalp ROI
 
 % Epoch around the R-peaks only (not around other events in the file), with
 % 650 ms of padding on each side so that the same heartbeats can be used for
@@ -469,24 +470,57 @@ prestim = struct('baseline_window', blWin, ...
     'baseline', reshape(mean(double(HEP.data(:,iBl,:)), 2), HEP.nbchan, []), ...
     'channels', {{HEP.chanlocs.labels}}, 'beat_time', beatTime, 'ibi', IBI(beatIdx), 'unit', unitTxt);
 
-% Channel ROI (default frontocentral, where HEP effects are usually reported)
-labels = {HEP.chanlocs.labels};
-roiLabels = {'F1' 'F2' 'F3' 'F4' 'Fz' 'FC1' 'FC2' 'FC3' 'FC4' 'FCz' 'C1' 'C2' 'C3' 'C4' 'Cz'};
-if isfield(params,'hep_roi') && ~isempty(params.hep_roi), roiLabels = cellstr(params.hep_roi); end
-roi = find(ismember(lower(labels), lower(roiLabels)));
-if isempty(roi)
-    roi = find(ismember(lower(labels), {'fz' 'cz'}), 1);
-    if isempty(roi), roi = 1; end
-    warning('None of the ROI channels (%s) is in the data: using %s.', strjoin(roiLabels, ' '), labels{roi})
+% Heavy tails: interictal discharges and artifacts of intracranial EEG make the
+% surrogate HEPs of some contacts heavy-tailed, and the max statistic takes
+% its threshold from them (sEEG, ds004696 sub-07: median kurtosis 11, |z| to
+% exceed 10.2 against 4.7 once winsorized, the HEP of one contact reaching 6.6).
+% Each channel's continuous data are winsorized at 'hep_winsor' robust SDs
+% (median +/- k x 1.4826 x MAD; default 10 for iEEG, which clipped 0.2% of
+% the samples there; 0 = off, the default for scalp EEG) before the HEP,
+% HRSP, HRPC and surrogates are computed from them. Real and surrogate
+% heartbeats see the same data, so the test stays valid. The HEP epochs of
+% the output are not winsorized.
+winsorK = 0;
+if isIEEG, winsorK = 10; end
+if isfield(params,'hep_winsor') && ~isempty(params.hep_winsor), winsorK = params.hep_winsor; end
+if winsorK > 0 && needCont
+    med = median(Xc, 2);
+    sdR = 1.4826 * median(abs(Xc - med), 2);
+    lo = med - winsorK*sdR; hi = med + winsorK*sdR;
+    clipped = mean(Xc < lo | Xc > hi, 2);
+    Xc = min(max(Xc, lo), hi);
+    fprintf('Winsorized at %g robust SD before the HEP measures and surrogates: %.2f%% of the samples (largest: %.1f%%, %s). \n', ...
+        winsorK, 100*mean(clipped), 100*max(clipped), HEP.chanlocs(find(clipped == max(clipped), 1)).labels);
+    HEP.brainbeats.preprocessings.hep_winsor = struct('k', winsorK, 'clipped', clipped, 'channels', {{HEP.chanlocs.labels}});
+    clear med sdR lo hi
 end
-HEP.brainbeats.preprocessings.hep_roi = labels(roi);
+
+% Channel ROI (default frontocentral, where HEP effects are usually reported).
+% Intracranial EEG has no standard ROI: the contacts given in 'hep_roi', else
+% the contact with the strongest heartbeat-locked HEP, chosen after the
+% measures of all contacts (below). That choice is for the plots only: the
+% test is the family-wise surrogate control over all contacts.
+labels = {HEP.chanlocs.labels};
+roiAuto = isIEEG && ~(isfield(params,'hep_roi') && ~isempty(params.hep_roi));
+roi = [];
+if ~roiAuto
+    roiLabels = {'F1' 'F2' 'F3' 'F4' 'Fz' 'FC1' 'FC2' 'FC3' 'FC4' 'FCz' 'C1' 'C2' 'C3' 'C4' 'Cz'};
+    if isfield(params,'hep_roi') && ~isempty(params.hep_roi), roiLabels = cellstr(params.hep_roi); end
+    roi = find(ismember(lower(labels), lower(roiLabels)));
+    if isempty(roi)
+        roi = find(ismember(lower(labels), {'fz' 'cz'}), 1);
+        if isempty(roi), roi = 1; end
+        warning('None of the ROI channels (%s) is in the data: using %s.', strjoin(roiLabels, ' '), labels{roi})
+    end
+    HEP.brainbeats.preprocessings.hep_roi = labels(roi);
+end
 
 % Channels: time-frequency measures (HRSP, HRPC) and surrogate control, of
 % the ROI average (plots) and of all channels
 tfOpts = struct('freqs',tfFreqs, 'nSurr',nSurr, 'allBeats',allBeats, ...
     'boundaries',bnd, 'exclude',excl, 'hep_times',HEP.times, 'stat',surrStat);
 tfMain = []; surrMain = [];
-if doChans
+if doChans && ~roiAuto
     sig = mean(Xc(roi,:), 1);
     if nSurr > 0, fprintf('Surrogate heartbeat control (%g surrogates)... \n', nSurr); end
     [tfMain, surrMain] = compute_hep_tf(sig, EEG.srate, hepBeats, epochWin, tfOpts);
@@ -518,6 +552,31 @@ if doChans
             '(p < .05; max statistic: %g, FDR: %g, TFCE: %g). \n'], surr.nSurrHep, sum(surr.hep.(['p_' surrStat])(:) < .05), ...
             numel(surr.hep.p_fdr), sum(surr.hep.p_tmax(:) < .05), sum(surr.hep.p_fdr(:) < .05), nT)
     end
+end
+if doChans && roiAuto
+    % Intracranial, no 'hep_roi': the contact with the largest |z| against
+    % the surrogates after 150 ms (past the QRS), or without surrogates the
+    % largest HEP RMS there
+    late = tf.hep_times >= 150;
+    if ~any(late), late = true(size(tf.hep_times)); end
+    if nSurr > 0
+        [~, roi] = max(max(abs(surr.hep.z(:,late)), [], 2));
+        how = 'largest |z| against the surrogates after 150 ms';
+    else
+        [~, roi] = max(sqrt(mean(tf.hep(:,late).^2, 2)));
+        how = 'largest HEP RMS after 150 ms';
+    end
+    fprintf('Contact shown in the HEP plots: %s (%s; chosen from these data, for display). \n', labels{roi}, how);
+    HEP.brainbeats.preprocessings.hep_roi = labels(roi);
+    HEP.brainbeats.preprocessings.hep_roi_choice = how;
+    % its rows of the all-contact results: the significance shown stays
+    % family-wise over all contacts (a test of this contact alone, after
+    % choosing it as the strongest, would not be)
+    tfMain = take_channel(rmfield(tf, {'prestim' 'channels'}), roi, size(Xc,1));
+    surrMain = [];
+    if nSurr > 0, surrMain = take_channel(rmfield(surr, {'channels' 'times' 'hep_times' 'freqs'}), roi, size(Xc,1)); end
+    HEP.brainbeats.roi = struct('channels',{labels(roi)}, 'hep',tfMain.hep, 'hep_times',tfMain.hep_times, ...
+        'tf',rmfield(tfMain,'hep'), 'surrogate',surrMain, 'choice', how);
 end
 clear Xc
 prestim.notes = {['Values of each heartbeat before its QRS, for group-level or single-trial models; not used to ' ...
@@ -584,7 +643,7 @@ end
 % QRS map figure (saved with the outputs)
 if doCFA && (params.vis_outputs || params.save)
     try
-        fig = plot_cfa_map(HEP.brainbeats.cfa, HEP.chanlocs(1:nEEG), params.vis_outputs, strrep(unitTxt, 'uV', '\muV'));
+        fig = plot_cfa_map(HEP.brainbeats.cfa, HEP.chanlocs(1:nEEG), params.vis_outputs, strrep(unitTxt, 'uV', '\muV'), isIEEG);
         if params.save
             exportgraphics(fig, [base '_CFA.png'], 'Resolution', 150, 'BackgroundColor', 'white');
         end
@@ -613,23 +672,26 @@ if params.vis_outputs
         finish_figure(gcf)
     end
 
-    % Trimmed-mean HEP at each electrode (click on one to enlarge it)
-    options = { 'frames' EEGonly.pnts 'limits' [EEGonly.xmin EEGonly.xmax 0 0]*1000 ...
-        'title' 'Heartbeat-evoked potentials (HEP, 20% trimmed mean)' 'chans' 1:EEGonly.nbchan ...
-        'chanlocs' EEGonly.chanlocs 'ydir' 1 'legend' {unitTxt 'Time (ms)'}};
-    figure
-    plottopo( trimmean(EEGonly.data,20,3), options{:} );
-    try icadefs; set(gcf, 'color', BACKCOLOR); catch; end
-    set(findall(gcf,'type','axes'),'fontSize',11,'fontweight','bold');
-    set(gcf,'Toolbar','none','Menu','none');
-    finish_figure(gcf)
+    % Trimmed-mean HEP at each electrode (click on one to enlarge it); not
+    % for intracranial contacts, which have no scalp layout
+    if ~isIEEG
+        options = { 'frames' EEGonly.pnts 'limits' [EEGonly.xmin EEGonly.xmax 0 0]*1000 ...
+            'title' 'Heartbeat-evoked potentials (HEP, 20% trimmed mean)' 'chans' 1:EEGonly.nbchan ...
+            'chanlocs' EEGonly.chanlocs 'ydir' 1 'legend' {unitTxt 'Time (ms)'}};
+        figure
+        plottopo( trimmean(EEGonly.data,20,3), options{:} );
+        try icadefs; set(gcf, 'color', BACKCOLOR); catch; end
+        set(findall(gcf,'type','axes'),'fontSize',11,'fontweight','bold');
+        set(gcf,'Toolbar','none','Menu','none');
+        finish_figure(gcf)
+    end
 
     % HEP of all electrodes with scalp maps (+ the heart signal, scaled to
     % the EEG range, if kept), and single heartbeats of the ROI/IC signal
     figure
     try icadefs; set(gcf, 'color', BACKCOLOR); catch; end
     subplot(2,1,1)
-    if HEP.nbchan > nEEG
+    if HEP.nbchan > nEEG && ~isIEEG
         % Butterfly plot with the heart signal (thick black, scaled to the
         % EEG range) to check that the heartbeats are aligned
         hold on
@@ -645,6 +707,12 @@ if params.vis_outputs
         xlabel('Latency (ms)'); ylabel(sprintf('Potential (%s)', unit));
         title(sprintf('Heartbeat-evoked potentials (HEP, 20%% trimmed mean) - all electrodes, and %s (black, scaled)', ...
             strjoin({HEP.chanlocs(nEEG+1:end).labels}, ', ')));
+    elseif isIEEG
+        % Contacts x latencies: z against the surrogates with the family-wise
+        % significant points outlined, or the HEP itself without surrogates
+        S = [];
+        if isfield(HEP.brainbeats,'surrogate'), S = HEP.brainbeats.surrogate; end
+        plot_ieeg_hep(EEGonly, S, roi, unit);
     else
         % Scalp maps at the R-peak (cardiac field artifact) and at the largest
         % deflection of the ROI HEP in an early (150-350 ms) and a late (350 ms
@@ -720,6 +788,20 @@ end
 
 %% Subfunctions
 
+function S = take_channel(S, c, n)
+% Row c of every array of S (and of its sub-structures) whose first
+% dimension is the n channels; the heartbeat lists (beats, tf_beats) are
+% kept whole
+for f = fieldnames(S)'
+    x = S.(f{1});
+    if isstruct(x)
+        S.(f{1}) = take_channel(x, c, n);
+    elseif (isnumeric(x) || islogical(x)) && size(x,1) == n && ~isscalar(x) && ~any(strcmp(f{1}, {'beats' 'tf_beats'}))
+        idx = repmat({':'}, 1, ndims(x)); idx{1} = c;
+        S.(f{1}) = x(idx{:});
+    end
+end
+
 function b = epoch_beat(E, e)
 % Heartbeat number (field 'beat') of the R-peak that time-locks epoch e
 ev = E.epoch(e).event; lat = E.epoch(e).eventlatency; ty = E.epoch(e).eventtype;
@@ -780,6 +862,42 @@ out = struct('ic', setdiff(1:size(A,1)+numel(removed), removed)', 'removed_ics',
     'chanlocs', HEPwide.chanlocs(chIdx), 'iclabel', probs, ...
     'iclabel_classes', {{'Brain' 'Muscle' 'Eye' 'Heart' 'Line Noise' 'Channel Noise' 'Other'}}, ...
     'hep', tf.hep, 'hep_times', tf.hep_times, 'tf', rmfield(tf,'hep'), 'surrogate', surr);
+
+
+function plot_ieeg_hep(E, S, roi, unit)
+% Intracranial HEP, contacts x latencies: z-score against the surrogate
+% heartbeats, with the points that differ from them (S.stat, family-wise by
+% default) outlined; without surrogates, the 20% trimmed-mean HEP. Leads are
+% separated by gray lines; the triangle marks the contact of the plots below.
+t = E.times; lab = {E.chanlocs.labels}; n = numel(lab);
+if ~isempty(S)
+    [sig, statName] = surr_sig(S);
+    M = S.hep.z;
+    cLabel = 'z against the surrogates';
+    lim = max(abs(M(:)));
+    ttl = sprintf('HEP of %d contacts against %d surrogate heartbeat trains (z); outlined: %s', n, S.nSurrHep, statName);
+else
+    sig = [];
+    M = trimmean(double(E.data), 20, 3);
+    cLabel = sprintf('HEP (%s)', unit);
+    lim = prctile(abs(M(:)), 99);
+    ttl = sprintf('HEP of %d contacts (20%% trimmed mean)', n);
+end
+imagesc(t, 1:n, M); hold on
+if lim > 0, set(gca, 'CLim', [-lim lim]); end
+if ~isempty(sig) && any(sig(:))
+    contour(t, 1:n, double(sig), [.5 .5], 'k', 'LineWidth', 1);
+end
+lead = regexprep(lab, '^(\D*)\d.*$', '$1');      % 'RA1-RA2' and 'RA1' -> lead 'RA'
+first = find([true ~strcmp(lead(2:end), lead(1:end-1))]);
+for y = first(2:end), yline(y - 0.5, 'Color', [.6 .6 .6]); end
+set(gca, 'YTick', first, 'YTickLabel', lead(first), 'TickLength', [0 0]);
+plot(t(1), roi, 'k>', 'MarkerFaceColor', 'k', 'MarkerSize', 7, 'Clipping', 'off');
+xline(0, 'k--');
+cb = colorbar; ylabel(cb, cLabel);
+xlim(t([1 end])); ylim([0.5 n + 0.5]); box on
+xlabel('Latency (ms)'); ylabel('Contacts (by lead)');
+title(ttl);
 
 
 function [sig, name] = surr_sig(surr)
@@ -870,7 +988,7 @@ set(findall(gcf,'type','axes'),'fontSize',10,'fontweight','bold');
 finish_figure(gcf)
 
 
-function fig = plot_cfa_map(cfa, chanlocs, visible, unit)
+function fig = plot_cfa_map(cfa, chanlocs, visible, unit, isIEEG)
 % QRS map (cardiac field artifact), and its stability over the recording:
 % map of the heartbeats before vs after each time point, and of each block
 % vs the other heartbeats (r), with the same for the heartbeats in random
@@ -879,11 +997,20 @@ vis = {'off' 'on'};
 fig = figure('Color','w','Name','QRS map (cardiac field artifact)','NumberTitle','Off', ...
     'Visible',vis{1+logical(visible)},'Position',[100 100 1000 480]);
 subplot(1,2,1)
-topoplot(cfa.map, chanlocs, 'electrodes', 'on');
-lim = max(abs(cfa.map));
-if lim > 0, set(gca,'CLim',[-lim lim]); end
-colormap(fig, 'parula')          % as the HEP figures
-colorbar
+if isIEEG
+    % intracranial contacts: the QRS value of each contact (no scalp layout)
+    stem(1:numel(cfa.map), cfa.map, 'k', 'filled', 'MarkerSize', 3); box on
+    lead = regexprep({chanlocs.labels}, '^(\D*)\d.*$', '$1');
+    first = find([true ~strcmp(lead(2:end), lead(1:end-1))]);
+    set(gca, 'XTick', first, 'XTickLabel', lead(first), 'XTickLabelRotation', 90);
+    xlim([0 numel(cfa.map) + 1]); ylabel(sprintf('QRS value (%s)', unit)); xlabel('Contacts (by lead)')
+else
+    topoplot(cfa.map, chanlocs, 'electrodes', 'on');
+    lim = max(abs(cfa.map));
+    if lim > 0, set(gca,'CLim',[-lim lim]); end
+    colormap(fig, 'parula')          % as the HEP figures
+    colorbar
+end
 title({sprintf('QRS map: %g ms after the R-peak', cfa.latency), sprintf('GFP %.2f %s', cfa.gfp, unit)})
 gray = [.55 .55 .55];
 P = {cfa.split, cfa.blocks};
