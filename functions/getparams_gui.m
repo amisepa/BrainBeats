@@ -75,7 +75,7 @@ if ~isECG
 end
 
 % Brain-heart coupling: respiration sources (an ECG-derived one needs an ECG)
-respItems = {'Automatic (a RESP channel, else from the heart signal)' 'Channel (label):' 'From the ECG (QRS amplitude)' 'From the PPG (pulse amplitude)' 'None'};
+respItems = {'Automatic (RESP channel, else heart signal)' 'Channel (label below)' 'From the ECG (QRS amplitude)' 'From the PPG (pulse amplitude)' 'None'};
 respKeys = {'auto' '' 'ecg' 'ppg' 'none'};
 if ~isECG, respItems(3) = []; respKeys(3) = []; end
 regionItems = {'Frontal, central, temporal, posterior (default)' 'All channels as one region' 'Each channel (slow)'};
@@ -139,9 +139,9 @@ L = [L {{} {'style' 'text' 'string' 'Reference:'} {'style' 'popupmenu' 'string' 
 G = [G {row3 row3 row3 row3 row3 row3}];
 if isHEP
     L = [L {{} {'style' 'text' 'string' 'Bad epochs detection:'} {'style' 'popupmenu' 'string' badEpochs 'tag' 'detectMethod' 'value' 2 'userdata' 'clean_eeg'}} ...
-        {{} {'style' 'text' 'string' 'Heart artifact removal (ICA: min. ICLabel heart probability, %):'} ...
-            {'style' 'popupmenu' 'string' heartRemovals 'tag' 'heart_removal' 'userdata' 'clean_eeg'} {'style' 'edit' 'string' '75' 'tag' 'conf_thresh' 'userdata' 'clean_eeg'}}];
-    G = [G {row3 row4}];
+        {{} {'style' 'text' 'string' 'Heart artifact removal:'} {'style' 'popupmenu' 'string' heartRemovals 'tag' 'heart_removal' 'userdata' 'clean_eeg'}} ...
+        {{} {'style' 'text' 'string' 'ICA removal: minimum ICLabel heart probability (%):'} {'style' 'edit' 'string' '75' 'tag' 'conf_thresh' 'userdata' 'clean_eeg'}}];
+    G = [G {row3 row3 row3}];   % long lists in the wide column: a 4-column row made the window wider than the screen
 else
     L = [L {{} {'style' 'text' 'string' 'ASR threshold for bad segments (SD):'} {'style' 'edit' 'string' '30' 'tag' 'asr_cutoff' 'userdata' 'clean_eeg'}}];
     G = [G {row3}];
@@ -187,13 +187,14 @@ end
 % Brain-heart coupling
 if strcmp(params.analysis,'coupling')
     L = [L {{'style' 'text' 'string' 'Brain-heart coupling' 'fontweight' 'bold'}} ...
-        {{} {'style' 'text' 'string' 'Respiration (removed from the partial and direct measures):'} {'style' 'popupmenu' 'string' respItems 'tag' 'coupling_resp_mode'} {'style' 'edit' 'string' '' 'tag' 'coupling_resp'}} ...
+        {{} {'style' 'text' 'string' 'Respiration (removed from the partial and direct measures):'} {'style' 'popupmenu' 'string' respItems 'tag' 'coupling_resp_mode'}} ...
+        {{} {'style' 'text' 'string' 'Respiration channel (with ''Channel''):'} {'style' 'edit' 'string' '' 'tag' 'coupling_resp'}} ...
         {{} {'style' 'text' 'string' 'EEG regions (direction tests):'} {'style' 'popupmenu' 'string' regionItems 'tag' 'coupling_regions'}} ...
         {{} {'style' 'text' 'string' 'Cardiac field artifact removed before the band power:'} {'style' 'popupmenu' 'string' cfaItems 'tag' 'coupling_cfa'}} ...
         {{} {'style' 'text' 'string' 'Analysis window (s):'} {'style' 'edit' 'string' '300' 'tag' 'coupling_window'}} ...
         {{} {'style' 'text' 'string' 'Bootstrap samples of the direct Granger tests (0 = F-tests):'} {'style' 'edit' 'string' '200' 'tag' 'coupling_nboot'}} ...
         {{} {'style' 'checkbox' 'string' 'Coherence per channel (comodulation), shifts for chance:' 'tag' 'coupling_comod' 'callback' cbComod 'value' 1} {'style' 'edit' 'string' '500' 'tag' 'coupling_comod_nnull' 'userdata' 'coupling_comod'}}];
-    G = [G {1 row4 row3 row3 row3 row3 row3}];
+    G = [G {1 row3 row3 row3 row3 row3 row3 row3}];   % lists in the wide column (a 4-column row made it 2251 px wide)
 end
 
 uilist = L;     % one cell per control ({} = empty slot)
@@ -329,10 +330,14 @@ if strcmp(params.analysis,'coupling')
         if isempty(rk), error('Enter the label of the respiration channel, or choose another option.'); end
     end
     rg = {'auto' 'all' 'channels'}; cf = {'evoked' 'ssp' 'both' 'none'};
-    C = getparams_cmd('heart_signal', params.heart_signal, 'heart_channels', params.heart_channels, 'analysis', 'coupling', ...
+    cargs = {'heart_signal', params.heart_signal, 'heart_channels', params.heart_channels, 'analysis', 'coupling', ...
         'coupling_resp', rk, 'coupling_regions', rg{params.coupling_regions}, 'coupling_cfa', cf{params.coupling_cfa}, ...
         'coupling_window', str2double(params.coupling_window), 'coupling_nboot', str2double(params.coupling_nboot), ...
-        'coupling_comod', logical(params.coupling_comod), 'coupling_comod_nnull', str2double(params.coupling_comod_nnull));
+        'coupling_comod', logical(params.coupling_comod), 'coupling_comod_nnull', str2double(params.coupling_comod_nnull)};
+    % Only its coupling options are kept: its messages about the options it
+    % was not given (e.g. "'clean_eeg' not defined: NO preprocessing") would
+    % contradict this window, so they are not printed (errors still stop)
+    C = []; evalc('C = getparams_cmd(cargs{:});');
     params = rmfield(params, {'coupling_resp_mode'});
     f = fieldnames(C); f = f(startsWith(f, 'coupling_'));
     for i = 1:numel(f), params.(f{i}) = C.(f{i}); end

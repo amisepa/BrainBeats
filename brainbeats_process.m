@@ -441,7 +441,7 @@ if any(idx)
     else
         answer = questdlg(quest,'Potentially undesirable electrodes','Yes','No','Cancel',opts);
     end
-    if strcmp(answer,'Cancel')
+    if isempty(answer) || strcmp(answer,'Cancel')   % closing the window cancels too (it kept the channels as EEG)
         disp('Aborted.'); return
     elseif strcmp(answer,'Yes')
         EEG = pop_select(EEG,'nochannel',{EEG.chanlocs(idx).labels});

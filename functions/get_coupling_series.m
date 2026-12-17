@@ -471,14 +471,23 @@ elseif strcmpi(spec, 'channels')
 elseif strcmpi(spec, 'all')
     regions = struct('name', 'all', 'chans', 1:nChan, 'labels', {labels});
 else  % 'auto'
-    th = [chanlocs.theta]; rd = [chanlocs.radius];
-    if numel(th) ~= nChan || numel(rd) ~= nChan
+    % Channels without a location stay out of the regions (one such channel
+    % used to put every channel in a single region)
+    num = @(v) isnumeric(v) && isscalar(v) && isfinite(v);
+    has = arrayfun(@(c) num(c.theta) && num(c.radius), chanlocs(1:nChan));
+    if ~any(has)
         warning('No channel locations: one region with all channels.')
         regions = struct('name', 'all', 'chans', 1:nChan, 'labels', {labels});
         return
     end
+    if ~all(has)
+        warning('No location for %s: left out of the regions.', strjoin(labels(~has), ', '))
+    end
+    th = nan(1, nChan); rd = nan(1, nChan);
+    th(has) = [chanlocs(has).theta]; rd(has) = [chanlocs(has).radius];
     x = rd.*cosd(th); y = rd.*sind(th);             % x toward the nose, y to the right
     grp = repmat({'central'}, 1, nChan);
+    grp(~has) = {''};
     grp(abs(y) >= 0.35 & abs(x) < 0.15) = {'temporal'};
     grp(x >= 0.15) = {'frontal'};
     grp(x <= -0.15) = {'posterior'};
