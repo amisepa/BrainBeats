@@ -12,6 +12,10 @@ headers of the test and validation scripts.
       coupling report and its interactive view window after a run with plots on, and that the
       HEP output appears as a new dataset. Automated tests check the parameters and the history command but draw no
       window.
+      Done 2026-12-17 (driven in-process, 9c62304): menu, both main-window paths, the three
+      parameters windows, the channel question. Still to see: the coupling report and its
+      view window, the HEP run's new dataset, the Options windows, and the parameters windows
+      after 9c62304's layout fix (the machine was saturated by other jobs).
 - [ ] ASCENT 2.1 or later on the EEGLAB extension manager, under the name 'ASCENT': BrainBeats
       installs it from there for the fuzzy entropy and fractal dimension (it is only on GitHub
       now). Rename ASCENT's compute_psd first: BrainBeats 1.5-1.6 (1.5 is on the extension
@@ -61,6 +65,11 @@ headers of the test and validation scripts.
       data (not clicked through).
 - [ ] Patients' heart rates are often high (90-120 bpm in ds004696): the default HEP window
       [-300 600] rejects most beats; consider 'hep_window','adaptive' as the iEEG default.
+- [ ] Phase-versus-power test (`bb_phase_power`): tried on one recording only (ds004696 sub-07: 3
+      phase-locked pairs, all unclear, locked power at most 2% of theta power). Run it on
+      recordings with stronger heartbeat-locked theta (insula, operculum: Park et al., 2018) and
+      check the 2/3 and 1/3 reset-index cut-offs; a 'hep_pp_baseline' option if users need one;
+      the BrainBeats window has no control for it yet (on by default for iEEG).
 
 ## v2.0: step-based redesign (decided 2026-11-06, own branch)
 - Steps instead of exclusive analyses: heart (beats, QA, RR cleaning, PPG transit), EEG

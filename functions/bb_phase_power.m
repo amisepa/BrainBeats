@@ -1,0 +1,277 @@
+% BB_PHASE_POWER - Phase reset or added evoked response? A test of the
+% heartbeat-locked phase (HRPC) against the power (HRSP), contact by contact,
+% after Park et al. (2018).
+%
+% A response locked to the heartbeat can come from two mechanisms (Sauseng et
+% al., 2007; Park et al., 2018):
+%   phase reset       the ongoing rhythm realigns its phase at each heartbeat.
+%                     Phase locking rises without extra power: the total power
+%                     stays the same, and the power that is not locked to the
+%                     heartbeat (induced) falls by the amount that became locked
+%                     (evoked).
+%   additive evoked   a wave is added at each heartbeat on top of the ongoing
+%                     rhythm. Phase locking rises with the power: the total
+%                     power rises by the power of the added wave, and the induced
+%                     power does not change.
+% For each contact, in one band and window after the R-peak, the pairwise
+% phase consistency (HRPC), the total power, the evoked power (power of the
+% average, unbiased) and the induced power (total minus evoked) are compared
+% with those of the surrogate heartbeats of compute_hep_tf (random positions in
+% each inter-beat interval: the same measures at random cardiac phases).
+%   phase locking     HRPC above the surrogates, family-wise over contacts
+%                     (max statistic: share of surrogates whose largest z
+%                     across contacts reaches the contact's z)
+%   power changes     total and induced power in the window minus a baseline
+%                     before the R-peak (Park et al., 2018), against the same
+%                     change at the surrogate heartbeats: z-score, two-sided p
+%                     from the Gaussian tail (band and window averages of many
+%                     heartbeats), FDR over contacts. Against the surrogates
+%                     alone, an added wave would also raise the surrogates'
+%                     power (their windows fall at all cardiac phases)
+% The reset index, 1 - (total power change / evoked power gain), is the share
+% of the locked (evoked) power that the non-locked power lost: 1 for a pure
+% phase reset, 0 for a pure added wave. Classes of the phase-locked contacts:
+%   'phase reset'     reset index >= 2/3
+%   'additive evoked' reset index <= 1/3
+%   'mixed'           in between (part reset, part added)
+%   'unclear'         neither the total power rose nor the induced power fell
+%                     significantly: the locked power is too small to tell
+% and of the others: 'power only' (total power changes without phase locking:
+% induced, not evoked) or 'none'. The index, not the significance of the total
+% power change, decides: a phase reset is a transient too and can raise the
+% total power a little, which many heartbeats can make significant (in
+% tests/test_phase_power.m, simulated resets: total +2 to +3%, evoked +75%,
+% reset index 0.96-0.97; a simulated added wave: total +71%, evoked +72%,
+% index 0.01). As Park
+% et al. (2018, Fig. 3C), the correlation across contacts between phase
+% locking and total power change (z-scores) is reported too.
+%
+% Usage:
+%   PP = bb_phase_power(tf, surr)
+%   PP = bb_phase_power(tf, surr, opts)
+%
+% Inputs:
+%   tf    - time-frequency output of compute_hep_tf (power, power_induced,
+%           hrpc, times, freqs, nBeats), with tf.channels (labels)
+%   surr  - its surrogate output, computed with opts.band (surr.band)
+%   opts  - optional struct: .window [start end] ms after the R-peak (default
+%           [100 300], the HRPC peak of Park et al., 2018), .baseline [start
+%           end] ms (default [-300 -100], Park et al., 2018), .alpha (default .05)
+%
+% Output:
+%   PP    - struct: band, freqs, window, nBeats, nSurr, channels, and per
+%           contact: ppc, ppc_z, ppc_p (family-wise; ppc_z_thresh: the z to
+%           exceed), locked, total_change,
+%           evoked_change, induced_change (window minus baseline, % of the
+%           baseline total power),
+%           total_z, induced_z, total_p_fdr, induced_p_fdr, reset_index
+%           (NaN for the contacts not classed reset, additive or mixed),
+%           class; counts; r_phase_power, p_phase_power; example (time
+%           courses of the contact with the strongest phase locking); report
+%           (lines of text, also printed); notes
+%
+% References:
+%   Park, H.-D., Bernasconi, F., Salomon, R., Tallon-Baudry, C., Spinelli,
+%   L., Seeck, M., Schaller, K., & Blanke, O. (2018). Neural sources and
+%   underlying mechanisms of neural responses to heartbeats, and their role
+%   in bodily self-consciousness: An intracranial EEG study. Cerebral
+%   Cortex, 28(7), 2351-2364. https://doi.org/10.1093/cercor/bhx136
+%   Sauseng, P., Klimesch, W., Gruber, W. R., Hanslmayr, S., Freunberger, R.,
+%   & Doppelmayr, M. (2007). Are event-related potential components
+%   generated by phase resetting of brain oscillations? A critical
+%   discussion. Neuroscience, 146(4), 1435-1444.
+%   Vinck, M., van Wingerden, M., Womelsdorf, T., Fries, P., & Pennartz, C.
+%   M. A. (2010). The pairwise phase consistency: A bias-free measure of
+%   rhythmic neuronal synchronization. NeuroImage, 51(1), 112-122.
+%
+% Copyright (C) - Cedric Cannard, 2026
+
+function PP = bb_phase_power(tf, surr, opts)
+
+if nargin < 3, opts = struct; end
+win = [100 300]; if isfield(opts,'window') && ~isempty(opts.window), win = opts.window; end
+bl = [-300 -100]; if isfield(opts,'baseline') && ~isempty(opts.baseline), bl = opts.baseline; end
+alpha = .05; if isfield(opts,'alpha') && ~isempty(opts.alpha), alpha = opts.alpha; end
+if isempty(surr) || ~isfield(surr,'band') || isempty(surr.band)
+    error('BrainBeats:phasepower', 'bb_phase_power needs the surrogates of compute_hep_tf computed with opts.band.')
+end
+B = surr.band;
+fB = ismember(tf.freqs, B.freqs);
+wT = tf.times >= win(1) & tf.times <= win(2);
+bT = tf.times >= bl(1) & tf.times <= bl(2);
+if ~any(wT) || ~any(bT)
+    error('BrainBeats:phasepower', 'No time point of the HRSP/HRPC in the window [%g %g] or baseline [%g %g] ms.', win, bl)
+end
+nS = size(B.power, 3);
+labels = {};
+if isfield(tf,'channels'), labels = tf.channels; end
+nC = size(tf.power, 1);
+if isempty(labels), labels = arrayfun(@(i) sprintf('ch%d', i), 1:nC, 'UniformOutput', false); end
+
+% Band averages over the window and the baseline. Real: channels x 1;
+% surrogates: channels x nS. Power changes are window minus baseline, in % of
+% the baseline total power, for the data and for each surrogate train: the
+% surrogates alone would not do, since their windows fall at all cardiac
+% phases and so hold the cycle average of any added wave (an additive
+% response would look half reset)
+avg  = @(M, m) mean(reshape(mean(double(M(:,fB,m)), 2), nC, []), 2);
+savg = @(M, m) reshape(mean(double(M(:,m,:)), 2), nC, nS);
+P  = avg(tf.power, wT);          Pb  = avg(tf.power, bT);
+Pi = avg(tf.power_induced, wT);  Pib = avg(tf.power_induced, bT);
+C  = avg(tf.hrpc, wT);
+Ps  = savg(B.power, wT);          Psb  = savg(B.power, bT);
+Pis = savg(B.power_induced, wT);  Pisb = savg(B.power_induced, bT);
+Cs  = savg(B.hrpc, wT);
+dTot = 100 * (P - Pb) ./ Pb;
+dInd = 100 * (Pi - Pib) ./ Pb;
+dEv  = dTot - dInd;                                   % evoked (unbiased): total minus induced
+dTots = 100 * (Ps - Psb) ./ Psb;
+dInds = 100 * (Pis - Pisb) ./ Psb;
+
+% Phase locking: z against the surrogates, family-wise over contacts
+[zC, zCs] = loo_z(C, Cs);
+mx = max(zCs, [], 1);                                             % 1 x nS
+pC = (1 + sum(mx >= zC, 2)) / (nS + 1);
+locked = pC < alpha;
+zThr = quant(mx, 1 - alpha);                                     % z to exceed, family-wise
+
+% Power changes: z, two-sided Gaussian p, FDR over contacts
+zTot = loo_z(dTot, dTots); zInd = loo_z(dInd, dInds);
+qTot = fdr_bh(erfc(abs(zTot) / sqrt(2)));
+qInd = fdr_bh(erfc(abs(zInd) / sqrt(2)));
+totUp = qTot < alpha & zTot > 0;
+indDown = qInd < alpha & zInd < 0;
+
+ri = nan(nC, 1);
+ok = locked & dEv > 0;
+ri(ok) = 1 - dTot(ok) ./ dEv(ok);
+seen = ok & (totUp | indDown);                % enough locked power to tell
+ri(~seen) = NaN;                              % unstable when the power changes are not resolved
+cls = repmat({'none'}, nC, 1);
+cls(~locked & qTot < alpha) = {'power only'};
+cls(locked & ~seen) = {'unclear'};
+cls(seen & ri >= 2/3) = {'phase reset'};
+cls(seen & ri <= 1/3) = {'additive evoked'};
+cls(seen & ri > 1/3 & ri < 2/3) = {'mixed'};
+
+names = {'phase reset' 'additive evoked' 'mixed' 'unclear' 'power only' 'none'};
+counts = cellfun(@(c) sum(strcmp(cls, c)), names);
+
+% Park et al. (2018, Fig. 3C): phase locking and power across contacts
+r = NaN; pr = NaN;
+if nC > 3
+    R = corrcoef(zC, zTot); r = R(1,2);
+    t2 = r^2 * (nC - 2) / max(eps, 1 - r^2);
+    pr = betainc((nC - 2) / (nC - 2 + t2), (nC - 2) / 2, 0.5);
+end
+
+% Time courses of the contact with the strongest phase locking
+[~, k] = max(zC);
+tc = @(M) reshape(mean(double(M(k,fB,:)), 2), 1, []);
+pw_t = tc(tf.power); pwi_t = tc(tf.power_induced); ev_t = pw_t - pwi_t;
+rel = @(x) 100 * (x - mean(x(bT))) / Pb(k);           % change from the baseline, % of its total power
+sP = reshape(double(B.power(k,:,:)), [], nS);          % times x surrogates
+sC = reshape(double(B.hrpc(k,:,:)), [], nS);
+sPb = mean(sP(bT,:), 1);
+ex = struct('channel', labels{k}, 'times', tf.times, 'baseline', bl, 'ppc', tc(tf.hrpc), ...
+    'ppc_null', quant(sC, [.025 .975])', 'ppc_null_mean', mean(sC, 2)', ...
+    'total', rel(pw_t), 'evoked', rel(ev_t), 'induced', rel(pwi_t), ...
+    'total_null', quant(100 * (sP - sPb) ./ sPb, [.025 .975])');
+
+PP = struct('band', B.limits, 'freqs', B.freqs, 'window', win, 'baseline', bl, 'alpha', alpha, ...
+    'nBeats', tf.nBeats, 'nSurr', nS, 'channels', {labels(:)'}, ...
+    'ppc', C, 'ppc_z', zC, 'ppc_p', pC, 'ppc_z_thresh', zThr, 'locked', locked, ...
+    'total_change', dTot, 'evoked_change', dEv, 'induced_change', dInd, ...
+    'total_z', zTot, 'induced_z', zInd, 'total_p_fdr', qTot, 'induced_p_fdr', qInd, ...
+    'reset_index', ri, 'class', {cls}, 'class_names', {names}, 'counts', counts, ...
+    'r_phase_power', r, 'p_phase_power', pr, 'example', ex);
+PP.report = make_report(PP, k);
+PP.notes = {sprintf(['Power changes: window (%g to %g ms) minus baseline (%g to %g ms), in %% of the baseline ' ...
+    'total power, in the band; tested against the same change at the surrogate heartbeats. evoked: power of ' ...
+    'the average across heartbeats (unbiased); induced (non-locked): total minus evoked.'], win, bl) ...
+    ['reset_index = 1 - total_change/evoked_change: share of the locked power taken from the non-locked power ' ...
+    '(1: phase reset, 0: added wave). Classes: phase reset >= 2/3, additive evoked <= 1/3, mixed between; ' ...
+    'unclear when neither the total power rose nor the non-locked power fell significantly.'] ...
+    ['Frequencies below 4 Hz hold the pulse artifact (Park et al., 2018); the cardiac field artifact is ' ...
+    'heartbeat-locked and additive: a contact that picks it up looks like an additive evoked response.']};
+fprintf('%s\n', PP.report{:});
+end
+
+%% Subfunctions
+function [z, zs] = loo_z(x, xs)
+% z of x (n x 1) against its surrogates xs (n x S), and of each surrogate
+% against the others (leave one out), as compute_hep_tf
+S = size(xs, 2);
+mu = mean(xs, 2);
+sd = std(xs, 0, 2);
+z = (x - mu) ./ sd;
+d = xs - mu;                                          % centered: no cancellation
+muk = -d / (S - 1);                                   % mean of the others minus mu
+vk = (sum(d.^2, 2) - d.^2 - (S - 1) * muk.^2) / (S - 2);
+zs = (d - muk) ./ sqrt(max(vk, eps));
+end
+
+function q = fdr_bh(p)
+% Benjamini-Hochberg adjusted p-values
+p = p(:); n = numel(p);
+[ps, i] = sort(p);
+qs = min(1, cummin(ps .* n ./ (1:n)', 'reverse'));
+q = zeros(n, 1); q(i) = qs;
+end
+
+function Q = quant(X, pr)
+% quantiles along dimension 2 (no toolbox): rows x numel(pr)
+X = sort(X, 2); n = size(X, 2);
+Q = zeros(size(X, 1), numel(pr));
+for j = 1:numel(pr)
+    h = (n - 1) * pr(j) + 1; lo = floor(h); hi = min(n, lo + 1);
+    Q(:, j) = X(:, lo) + (h - lo) * (X(:, hi) - X(:, lo));
+end
+end
+
+function L = make_report(PP, k)
+n = numel(PP.channels); cn = PP.counts; nl = sum(PP.locked);
+L = {''};
+L{end+1} = sprintf('Phase or power? Heartbeat-locked activity at %g-%g Hz, %g-%g ms after the R-peak', ...
+    PP.band(1), PP.band(2), PP.window(1), PP.window(2));
+L{end+1} = sprintf('(%d heartbeats against %d surrogate heartbeats; Park et al., 2018).', PP.nBeats, PP.nSurr);
+L{end+1} = ['A phase reset realigns the ongoing rhythm at each heartbeat without adding power; an additive ' ...
+    'evoked response adds a wave on top of it, so power rises.'];
+L{end+1} = sprintf('- %d of %d contacts are phase-locked to the heartbeat (HRPC above the surrogates, family-wise p < %g).', ...
+    nl, n, PP.alpha);
+if nl > 0
+    L{end+1} = sprintf('  phase reset: %d (little extra power: the locked part came out of the ongoing rhythm)', cn(1));
+    L{end+1} = sprintf('  additive evoked: %d (power rose by about the power of the locked wave)', cn(2));
+    L{end+1} = sprintf(['  mixed: %d (part of each)   unclear: %d (the locked power is too small next to ' ...
+        'how much the power varies to tell)'], cn(3), cn(4));
+    ri = median(PP.reset_index(PP.locked), 'omitnan');
+    if ~isnan(ri)
+        L{end+1} = sprintf('  median reset index of the classed contacts %.2f (1: pure phase reset, 0: pure added wave).', ri);
+    end
+end
+L{end+1} = sprintf('- %d contact(s) change power without phase locking (induced, not evoked).', cn(5));
+if ~isnan(PP.r_phase_power)
+    if PP.p_phase_power < .05, rel = 'related'; else, rel = 'not related'; end
+    L{end+1} = sprintf('- Across contacts, phase locking and power change are %s (r = %.2f, p = %.2g).', ...
+        rel, PP.r_phase_power, PP.p_phase_power);
+end
+L{end+1} = sprintf(['- Strongest phase locking: %s (z = %.1f): total power %+.0f%%, evoked %+.0f%%, ' ...
+    'non-locked %+.0f%% (%s).'], PP.channels{k}, PP.ppc_z(k), PP.total_change(k), PP.evoked_change(k), ...
+    PP.induced_change(k), PP.class{k});
+if nl == 0
+    L{end+1} = 'Reading: no contact is phase-locked to the heartbeat in this band and window: nothing to classify.';
+elseif cn(4) == nl
+    L{end+1} = ['Reading: the activity is phase-locked to the heartbeat, but the locked part is too small a share ' ...
+        'of the power for the power to tell a phase reset from an added wave.'];
+elseif cn(1) >= max(cn(2:3)) && cn(1) > 0
+    L{end+1} = ['Reading: the heartbeat-locked activity looks mostly like a phase reset of ongoing activity, ' ...
+        'as Park et al. (2018) reported in the insula and operculum.'];
+elseif cn(2) > max(cn([1 3]))
+    L{end+1} = ['Reading: the heartbeat-locked activity looks mostly like an added evoked response; check that ' ...
+        'these contacts do not pick up the cardiac field artifact (QRS) or the pulse.'];
+else
+    L{end+1} = 'Reading: no single mechanism dominates; look at the contacts one by one.';
+end
+L{end+1} = ['Caveats: below 4 Hz is the pulse artifact; the cardiac field artifact is heartbeat-locked and ' ...
+    'additive; a single recording: replicate before concluding.'];
+end

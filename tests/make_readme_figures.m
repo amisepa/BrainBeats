@@ -18,7 +18,11 @@ function make_readme_figures(runs)
 % Input:
 %   runs - any of 'gui', 'hep_ecg', 'hep_ecg_ppg' (ROI HEP from the ECG and
 %          the PPG, with and without the pulse arrival time), 'ics_ecg',
-%          'ics_ppg' (IC level), 'coupling', 'features', 'coherence' (default: all)
+%          'ics_ppg' (IC level), 'coupling', 'features', 'coherence',
+%          'phase_power_sim' (the phase-versus-power figure of the simulated
+%          contacts of tests/test_phase_power.m, titled as simulated; the
+%          figure of a real sEEG recording, ieeg_phase_power.png, comes from
+%          iEEGLAB's validation/hep_brainbeats_ds004696.m) (default: all)
 %
 % Notes:
 % - Works with the desktop or under 'matlab -batch' (figures then drawn
@@ -49,7 +53,7 @@ olddir = cd(tempdir);
 restore = onCleanup(@() cd(olddir));
 
 if nargin < 1 || isempty(runs)
-    runs = {'gui' 'hep_ecg' 'hep_ecg_ppg' 'ics_ecg' 'ics_ppg' 'coupling' 'features' 'coherence'};
+    runs = {'gui' 'hep_ecg' 'hep_ecg_ppg' 'ics_ecg' 'ics_ppg' 'coupling' 'features' 'coherence' 'phase_power_sim'};
 end
 runs = cellstr(runs);
 common = {'save',false,'gong',false};
@@ -173,6 +177,12 @@ for r = 1:numel(runs)
                 'vis_cleaning',false,'vis_outputs',true,common{:});
             save_fig(byname('Visualization of features',1), outdir, 'features_psd.png', 'export');
             save_fig(byname('Visualization of features',2), outdir, 'features_eeg.png', 'export');
+
+        case 'phase_power_sim'
+            % Simulated contacts with a known mechanism (phase reset, added wave, none)
+            PP = test_phase_power;
+            fig = bb_plot_phase_power(PP, 'Simulated contacts. ');
+            save_fig(fig, outdir, 'ieeg_phase_power_sim.png', 'export');
 
         case 'coherence'
             % The README's coherence example: each block's NN series, its

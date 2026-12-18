@@ -227,6 +227,27 @@ doCFA = ~isfield(params,'hep_cfa') || isempty(params.hep_cfa) || params.hep_cfa;
 blWin = [-150 -50];    % ms: ends before the QRS onset
 if isfield(params,'hep_baseline_win') && ~isempty(params.hep_baseline_win), blWin = params.hep_baseline_win; end
 isIEEG = isfield(params,'ieeg') && params.ieeg;   % intracranial contacts: no scalp maps or scalp ROI
+% Phase reset or added evoked response (bb_phase_power): by default for
+% intracranial EEG with surrogates (on scalp EEG the cardiac field artifact,
+% heartbeat-locked and additive, dominates)
+doPP = isIEEG;
+if isfield(params,'hep_phase_power') && ~isempty(params.hep_phase_power), doPP = logical(params.hep_phase_power); end
+ppBand = [4 8]; if isfield(params,'hep_pp_band') && ~isempty(params.hep_pp_band), ppBand = params.hep_pp_band; end
+ppWin = [100 300]; if isfield(params,'hep_pp_window') && ~isempty(params.hep_pp_window), ppWin = params.hep_pp_window; end
+if doPP && (nSurr == 0 || ~doChans)
+    if isfield(params,'hep_phase_power') && params.hep_phase_power
+        warning('BrainBeats:phasepower', 'The phase-versus-power test needs ''hep_surrogates'' > 0 and the channel measures: not run.')
+    end
+    doPP = false;
+end
+if doPP && ~any(tfFreqs >= ppBand(1) & tfFreqs < ppBand(2))
+    warning('BrainBeats:phasepower', 'No frequency of ''hep_tf_freqs'' in ''hep_pp_band'' [%g %g): phase-versus-power test not run.', ppBand)
+    doPP = false;
+end
+if doPP && (ppWin(1) < epochWin(1) || ppWin(2) > epochWin(2))
+    warning('BrainBeats:phasepower', '''hep_pp_window'' [%g %g] ms is outside the epoch: phase-versus-power test not run.', ppWin)
+    doPP = false;
+end
 
 % Epoch around the R-peaks only (not around other events in the file), with
 % 650 ms of padding on each side so that the same heartbeats can be used for
@@ -532,8 +553,13 @@ if doChans
     % with each heartbeat's induced band power before the QRS (epoch start
     % to -50 ms; theta is smeared over the cardiac cycle by its long wavelets)
     tfOpts.prestim = struct('win',[epochWin(1) -50], 'bands',[4 8; 8 13; 13 31], 'names',{{'theta' 'alpha' 'beta'}});   % [low high) Hz
+    if doPP, tfOpts.band = ppBand; end
     [tf, surr] = compute_hep_tf(Xc, EEG.srate, hepBeats, epochWin, tfOpts);
     tf.channels = labels;
+    if doPP
+        HEP.brainbeats.phase_power = bb_phase_power(tf, surr, struct('window', ppWin));
+        surr = rmfield(surr, 'band');
+    end
     [ok, loc] = ismember(hepBeats, tf.beats);
     P = nan(size(tf.prestim.power,1), size(tf.prestim.power,2), numel(hepBeats));
     P(:,:,ok) = tf.prestim.power(:,:,loc(ok));
@@ -650,6 +676,20 @@ if doCFA && (params.vis_outputs || params.save)
         if ~params.vis_outputs, close(fig); end
     catch ME
         warning('QRS map figure not made: %s', ME.message)
+    end
+end
+
+% Phase-versus-power figure and report (saved with the outputs)
+if doPP && (params.vis_outputs || params.save)
+    try
+        fig = bb_plot_phase_power(HEP.brainbeats.phase_power);
+        if params.save
+            exportgraphics(fig, [base '_phase_power.png'], 'Resolution', 150, 'BackgroundColor', 'white');
+            write_lines([base '_phase_power.txt'], [HEP.brainbeats.phase_power.report HEP.brainbeats.phase_power.notes]);
+        end
+        if ~params.vis_outputs, close(fig); end
+    catch ME
+        warning('Phase-versus-power figure not made: %s', ME.message)
     end
 end
 

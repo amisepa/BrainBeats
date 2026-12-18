@@ -187,24 +187,21 @@ The measures, their tests and their validation on simulated and real recordings:
 
 ### 7. Intracranial EEG (sEEG, ECoG)
 
-BrainBeats runs the HEP analysis on intracranial recordings, contact by contact. Data from the [iEEGLAB](https://github.com/sccn/iEEGLAB) plugin, or with at least half of the channels typed SEEG, ECOG or DBS, are recognized as intracranial (`'datatype'` forces it either way). Preprocess the contacts first (bad contacts, line noise, 0.5-Hz high-pass, a bipolar or Laplacian montage) with the ECG kept out of these steps, and run BrainBeats with `'clean_eeg'` off: its cleaning (bad channels by correlation, average reference, ASR, ICLabel) is made for scalp EEG and is refused on intracranial data.
+BrainBeats runs the HEP analysis on intracranial recordings, contact by contact. Data from the [iEEGLAB](https://github.com/sccn/iEEGLAB) plugin, or with at least half of the channels typed SEEG, ECOG or DBS, are recognized as intracranial (`'datatype'` forces it either way). Preprocess the contacts first (bad contacts, line noise, 0.5-Hz high-pass, a bipolar or Laplacian montage) with the ECG kept out of these steps, and run BrainBeats with `'clean_eeg'` off: its cleaning (bad channels by correlation, average reference, ASR, ICLabel) is made for scalp EEG and is refused on intracranial data. iEEGLAB keeps the ECG (and PPG) out of its steps by itself: its import reads them with the contacts and keeps them aside, unfiltered (`EEG.ieeglab.heart`), and BrainBeats puts them back.
 
 ```matlab
-% iEEGLAB: the recording with its ECG, the ECG set aside, contacts preprocessed, bipolar montage
-EEG = ieeglab_import(file, 'types', {'SEEG','ECG'});
+% iEEGLAB: the recording (its ECG kept aside), contacts preprocessed, bipolar montage, 512 Hz
+EEG = ieeglab_import(file);
 EEG = ieeglab_load(EEG, struct());
-isECG = ismember(upper({EEG.chanlocs.type}), {'ECG','EKG'});
-ECG = pop_select(EEG, 'channel', find(isECG));
-EEG = ieeglab_preprocess(pop_select(EEG, 'nochannel', find(isECG)), struct('apply_highpass',true, 'highpass',0.5, ...
-    'apply_notch',true, 'notch',60, 'line_method','fit', 'remove_bad_channels',true, 'apply_epoch',false, ...
-    'apply_car',false, 'apply_baseline',false, 'plot',false));
+EEG = ieeglab_preprocess(EEG, struct('apply_highpass',true, 'highpass',0.5, 'apply_notch',true, 'notch',60, ...
+    'line_method','fit', 'remove_bad_channels',true, 'apply_epoch',false, 'apply_car',false, ...
+    'apply_baseline',false, 'plot',false));
 EEG = ieeglab_apply_montage(EEG, ieeglab_montage(EEG, 'bipolar'), false);
-EEG.data(end+1,:) = ECG.data(1,:);                     % the ECG back, then 512 Hz
-EEG.chanlocs(end+1).labels = ECG.chanlocs(1).labels; EEG.chanlocs(end).type = 'ECG';
-EEG.nbchan = size(EEG.data,1); EEG = pop_resample(eeg_checkset(EEG), 512);
+EEG = pop_resample(EEG, 512);
 
-% BrainBeats: HEP, HRSP and HRPC of every contact against surrogate heartbeats
-HEP = brainbeats_process(EEG, 'analysis','hep', 'heart_signal','ecg', 'heart_channels',{ECG.chanlocs(1).labels}, ...
+% BrainBeats: the ECG back; HEP, HRSP and HRPC of every contact against surrogate heartbeats;
+% phase reset or added wave
+HEP = brainbeats_process(EEG, 'analysis','hep', 'heart_signal','ecg', 'heart_channels',EEG.ieeglab.heart.labels(1), ...
     'clean_eeg',false, 'hep_surrogates',100);
 ```
 
@@ -214,6 +211,18 @@ HEP = brainbeats_process(EEG, 'analysis','hep', 'heart_signal','ecg', 'heart_cha
 <p align="center"><em>OpenNeuro ds004696 sub-07 at rest (Ojeda Valencia et al., 2024; 168 bipolar pairs, 430 heartbeats). (a) HEP of every pair against 1000 surrogate heartbeat trains (z), outlined where family-wise significant; (b) the two pairs of lead LK, with the 95% range of their surrogates and the ECG (grey); (c) HRSP and (d) HRPC of LK4-LK5. The response starts before the R-peak, and without a pulse recording it cannot be told apart from arterial pulsation (see Good to know). Script: iEEGLAB's <a href="https://github.com/sccn/iEEGLAB/blob/main/validation/hep_brainbeats_ds004696.m">validation/hep_brainbeats_ds004696.m</a>.</em></p>
 
 On intracranial data there are no scalp maps or scalp ROI: the HEP figure shows every contact against the latencies, the QRS map is given per contact, and the single-contact plots show `'hep_roi'` or else the contact with the largest effect after 150 ms (for display; the test is family-wise over all contacts). Channels that are not contacts (ECG, scalp EEG, triggers) are left out by their type.
+
+**Phase reset or added wave?** A response locked to the heartbeat can come from two mechanisms (Sauseng et al., 2007; Park et al., 2018). In a *phase reset*, the ongoing rhythm realigns its phase at each heartbeat: the phase locks (HRPC rises) but no power is added, so the power that became locked (evoked) is taken from the power that is not (non-locked). In an *added evoked response*, a wave is added on top of the ongoing rhythm at each heartbeat: the total power rises by the power of that wave. On intracranial data BrainBeats tests this for every contact (`'hep_phase_power'`, on by default with surrogates): in the theta band (4-8 Hz, `'hep_pp_band'`; below 4 Hz is the pulse) and 100 to 300 ms after the R-peak (`'hep_pp_window'`), where Park et al. (2018) found the phase locking, it compares the phase locking (family-wise over contacts) and the change of total, evoked and non-locked power from before the R-peak with the surrogate heartbeats. The reset index (1 - total change / evoked gain) is 1 for a pure phase reset and 0 for a pure added wave, and classes each phase-locked contact: phase reset, additive evoked, mixed, or unclear when the locked power is too small to tell. It prints a short report and draws one figure (`HEP.brainbeats.phase_power`).
+
+<p align="center" width="100%">
+  <img width="90%" alt="Phase reset or added wave, on simulated contacts" src="figures/ieeg_phase_power_sim.png">
+</p>
+<p align="center"><em>Simulated contacts with a known mechanism (<a href="tests/test_phase_power.m">tests/test_phase_power.m</a>): R1 and R2 restart a 6-Hz rhythm at each heartbeat, A1 gets a 6-Hz wave added at each heartbeat. (A) Phase locking against the total power change, every contact; dashed, the family-wise threshold. (B) Phase-locked contacts: on the diagonal the power rose by the power of the locked wave (additive), on the zero line it did not rise (phase reset). (C, D) The contact with the strongest locking: its phase locks while its total power stays within the surrogates (grey), because the evoked power rises as the non-locked power falls.</em></p>
+
+<p align="center" width="100%">
+  <img width="90%" alt="Phase reset or added wave, on an sEEG recording" src="figures/ieeg_phase_power.png">
+</p>
+<p align="center"><em>The same test on ds004696 sub-07 at rest. Three pairs are phase-locked to the heartbeat (LK4-LK5, LK6-LK7, RX4-RX5), but the locked power is at most 2% of their theta power, less than their power changes by chance (grey band in D): all three are unclear, and phase locking and power change are unrelated across contacts (r = -0.03), as Park et al. (2018) found.</em></p>
 
 ### Outputs
 
@@ -231,6 +240,7 @@ On intracranial data there are no scalp maps or scalp ROI: the HEP figure shows 
 
 **Intracranial EEG** (section 7)
 - Interictal discharges give sEEG heavy tails, which make the surrogate HEPs heavy-tailed and the max statistic blind (on ds004696 sub-07, threshold |z| = 10.2). BrainBeats clips each contact's data at 10 robust SDs before the HEP measures and their surrogates, for real and surrogate heartbeats alike (`'hep_winsor'`, 0 to turn off): 0.18% of the samples there, threshold 4.7, and no family-wise point in 200 time-shifted heartbeat trains. The share clipped is in `HEP.brainbeats.preprocessings.hep_winsor`.
+- Subtracting the HEP from each heartbeat removes the phase locking in both mechanisms, so it cannot tell a phase reset from an added wave (Sauseng et al., 2007); the power can, when the locked part is large enough (the phase-versus-power test).
 - A heartbeat-locked response in a contact is not yet a neural one. Near 0 ms and following the ECG, it is the QRS complex reaching a bipolar pair; local, starting before the R-peak or in white matter, it may be arterial pulsation. Check the latency, the polarity along the lead, the HEP before the R-peak, and record a pulse (PPG) if you can.
 
 **HRV features** (`'analysis','features'`, `EEG.brainbeats.features.HRV`, sections 4 and 5)

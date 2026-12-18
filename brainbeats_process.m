@@ -148,6 +148,18 @@
 %                        surrogate HEPs heavy-tailed and the max statistic blind;
 %                        0 = off, the default for scalp EEG). The HEP epochs of
 %                        the output are not winsorized.
+%   'hep_phase_power'  - phase reset or added evoked response? For each
+%                        contact, phase locking (HRPC) against the total,
+%                        evoked and non-locked power, against the surrogates
+%                        (Park et al., 2018; BB_PHASE_POWER): one figure and a
+%                        short report (EEG.brainbeats.phase_power; with 'save',
+%                        <file>_HEP_phase_power.png and .txt). Default true for
+%                        intracranial EEG with 'hep_surrogates' > 0, false for
+%                        scalp EEG (its cardiac field artifact is additive).
+%   'hep_pp_band'      - its band, [low high) Hz (default [4 8]: theta, where
+%                        Park et al. found the phase locking; below 4 Hz is the
+%                        pulse artifact).
+%   'hep_pp_window'    - its window after the R-peak, ms (default [100 300]).
 %   Each heartbeat's baseline voltage ('hep_baseline_win') and band power
 %   before the QRS are stored in EEG.brainbeats.prestim (and, with 'save', the
 %   ROI values in <file>_HEP_beats.csv), for group-level covariates or
@@ -297,6 +309,9 @@ end
 % Add path to subfunctions
 mainpath = fileparts(which('eegplugin_BrainBeats.m'));
 addpath(fullfile(mainpath, 'functions'));
+
+% iEEG prepared with iEEGLAB: its ECG/PPG channels, kept aside, come back
+EEG = bb_add_heart(EEG);
 
 % GUI: parameters (a dataset can be loaded from the main window)
 if nargin == 1
@@ -1073,7 +1088,7 @@ switch params.analysis
     case 'hep'
         hepArgs = argstr(params, {'hep_level' 'hep_roi' 'hep_window' ...
             'hep_baseline_win' 'hep_tf_freqs' 'hep_surrogates' 'hep_surr_stat' 'hep_tf_power' ...
-            'hep_cfa' 'hep_winsor' 'ppg_transit' 'keep_heart'});
+            'hep_cfa' 'hep_winsor' 'hep_phase_power' 'hep_pp_band' 'hep_pp_window' 'ppg_transit' 'keep_heart'});
         if isfield(params,'datatype') && ~strcmp(params.datatype,'auto')
             hepArgs = [argstr(params, {'datatype'}) hepArgs];
         end

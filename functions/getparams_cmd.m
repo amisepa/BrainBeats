@@ -349,6 +349,25 @@ if params.heart
         end
     end
 
+    % phase-versus-power test (bb_phase_power): default on for intracranial
+    % EEG with surrogates (set in run_HEP), band [low high) Hz, window in ms
+    idx = find(strcmpi(keys,'hep_phase_power'));
+    if ~isempty(idx), params.hep_phase_power = onoff(varargin{idx+1}, 'hep_phase_power'); end
+    idx = find(strcmpi(keys,'hep_pp_band'));
+    if ~isempty(idx)
+        params.hep_pp_band = varargin{idx+1};
+        if ~(isnumeric(params.hep_pp_band) && numel(params.hep_pp_band) == 2 && diff(params.hep_pp_band) > 0)
+            error("'hep_pp_band' must be [low high] in Hz, e.g. [4 8].")
+        end
+    end
+    idx = find(strcmpi(keys,'hep_pp_window'));
+    if ~isempty(idx)
+        params.hep_pp_window = varargin{idx+1};
+        if ~(isnumeric(params.hep_pp_window) && numel(params.hep_pp_window) == 2 && diff(params.hep_pp_window) > 0)
+            error("'hep_pp_window' must be [start end] in ms after the R-peak, e.g. [100 300].")
+        end
+    end
+
     % PPG pulse arrival time, to shift PPG beats back to the heartbeats for
     % HEP, only when chosen: 'off' (default), 'auto' (from an ECG channel of
     % the file; an error without one), the label of an ECG channel, a delay in
@@ -740,7 +759,7 @@ k = {'heart_signal' 'heart_channels' 'beat_latencies' 'analysis' 'datatype' 'kee
     'ecg_adaptive_pol' 'ppg_bandpass' 'ppg_height_method' 'ppg_polarity' 'ppg_detect_mode' 'ppg_transit' 'ectopic_rule' ...
     'conf_thresh' 'heart_removal' 'ecg_corr' 'ssp_n' 'hep_baseline' 'hep_baseline_win' 'hep_window' ...
     'hep_tf_freqs' 'hep_surrogates' 'hep_surrogate_mode' 'hep_surr_stat' 'hep_tf_power' 'hep_cfa' 'hep_level' 'hep_roi' 'hep_winsor' ...
-    'coupling_resp' 'coupling_regions' 'coupling_bands' 'coupling_cfa' 'coupling_grid' 'coupling_fs' ...
+    'hep_phase_power' 'hep_pp_band' 'hep_pp_window' 'coupling_resp' 'coupling_regions' 'coupling_bands' 'coupling_cfa' 'coupling_grid' 'coupling_fs' ...
     'coupling_window' 'coupling_maxlag' 'coupling_nboot' 'coupling_vascular' 'coupling_ppg' ...
     'coupling_comod' 'coupling_comod_nnull' 'coupling_comod_seglen' ...
     'hrv_features' 'hrv_norm' 'hrv_spec' 'hrv_overlap' 'prsa_thresh' 'eeg' 'clean_eeg' 'highpass' 'lowpass' ...

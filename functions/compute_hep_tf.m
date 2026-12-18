@@ -107,6 +107,12 @@
 %                       sample of win), e.g. HEP.times
 %           .keepNull   also return the surrogate HEPs (surr.hep.null,
 %                       channels x times x surrogates; default false)
+%           .band       [low high) Hz: also return the surrogates' power,
+%                       induced power and HRPC averaged over the computed
+%                       frequencies of this band (surr.band: limits, freqs,
+%                       power, power_induced, hrpc, channels x times x
+%                       nSurr), for the phase-versus-power test
+%                       (bb_phase_power)
 %           .prestim    struct with .win (ms, e.g. [-300 -50]), .bands
 %                       (bands x [low high) Hz, not overlapping) and .names:
 %                       each heartbeat's induced power in each band, averaged
@@ -361,6 +367,17 @@ if doPre
     tf.prestim = struct('win', pre.win, 'names', {pre.names}, 'bands', pre.bands, 'power', prePow);
 end
 
+if nSurr > 0 && isfield(opts,'band') && ~isempty(opts.band)
+    % band-averaged surrogate measures (channels x times x surrogates)
+    inB = freqs >= opts.band(1) & freqs < opts.band(2);
+    if ~any(inB)
+        error('compute_hep_tf: no computed frequency in the band [%g %g) Hz.', opts.band)
+    end
+    surr(1).band = struct('limits', opts.band(:)', 'freqs', freqs(inB), ...
+        'power', reshape(mean(nullP(:,inB,:,:),2), nChan, numel(tIdx), nSurr), ...
+        'power_induced', reshape(mean(nullPi(:,inB,:,:),2), nChan, numel(tIdx), nSurr), ...
+        'hrpc', reshape(mean(nullC(:,inB,:,:),2), nChan, numel(tIdx), nSurr));
+end
 if nSurr > 0
     % HRSP of each surrogate, relative to its own window mean
     nullH = 10*log10(double(nullP) ./ mean(double(nullP),3));
