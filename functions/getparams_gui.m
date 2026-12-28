@@ -47,7 +47,13 @@ lineFreqs = {'50 Hz' '60 Hz'};
 filtTypes = {'Zero-phase (default)' 'Causal (minimum-phase)'};
 icaMethods = {'Picard (fast)' 'Infomax (default)' 'Infomax, replicable (slow)'};
 badEpochs = {'Aggressive (quartiles)' 'Moderate (Grubbs, default)' 'Lax (mean)'};
-ppgModes = {'Pulse onsets (valleys, default)' 'Systolic peaks'};
+if isHEP   % first item: the default (getparams_cmd)
+    ppgModes = {'Pulse onsets (valleys, default)' 'Systolic peaks' 'Steepest upstroke'};
+    ppgKeys = {'valleys' 'peaks' 'upslope'};
+else
+    ppgModes = {'Steepest upstroke (default: intervals closest to the ECG)' 'Pulse onsets (valleys)' 'Systolic peaks'};
+    ppgKeys = {'upslope' 'valleys' 'peaks'};
+end
 patModes = {'From the ECG channel' 'Fixed delay (ms):' 'None (HEP locked to the pulses)' ...
     'From the EEG cardiac field (check its figure)' 'Default (113 ms to onsets, 407 ms to peaks)'};
 hepWins = {'Fixed (default)' 'Adaptive to the heart rate (within-subject only)'};
@@ -222,7 +228,7 @@ for i = 1:numel(numbers)
 end
 if isfield(params,'ecg_searchback'), params.ecg_searchback = params.ecg_searchback == 1; end
 if isfield(params,'ppg_detect_mode')
-    modes = {'valleys' 'peaks'}; params.ppg_detect_mode = modes{params.ppg_detect_mode};
+    params.ppg_detect_mode = ppgKeys{params.ppg_detect_mode};
 end
 if isfield(params,'ppg_transit_mode')
     switch params.ppg_transit_mode

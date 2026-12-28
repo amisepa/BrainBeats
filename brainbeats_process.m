@@ -54,7 +54,10 @@
 %   (EEG = pop_resample(EEG, 512) first); above 512 Hz it warns. The GUI asks.
 %
 % Heart options:
-%   'ppg_detect_mode' - 'valleys' (default, pulse-wave onsets) or 'peaks'
+%   'ppg_detect_mode' - 'upslope' (steepest point of each pulse's rise,
+%                       default for HRV and coupling: intervals closest to the
+%                       ECG's, see GET_RR), 'valleys' (pulse-wave onsets,
+%                       default for the HEP) or 'peaks'
 %                      (systolic peaks). An inverted PPG (light intensity, as
 %                      most raw device outputs) is detected and flipped first
 %                      ('ppg_polarity' to force it). PPG pulses are detected
@@ -84,14 +87,16 @@
 %                        rejected.
 %   'ppg_transit'      - (PPG) pulse arrival time (PAT), to shift the PPG beats
 %                        back to the heartbeats; applied only when chosen.
-%                        'off' (default): no shift, the HEP is time-locked to
-%                        the pulses (with a warning). 'auto': measured from an
+%                        'off' (default for the HEP): no shift, the HEP is
+%                        time-locked to the pulses (with a warning). The
+%                        coupling uses 'default' unless set. 'auto': measured from an
 %                        ECG channel of the file (ESTIMATE_PAT; stops without
 %                        one), or the label of the ECG channel to use. A delay
 %                        in ms (e.g. measured with an ECG on the same device
 %                        and sensor site). 'default': DEFAULT_PAT, 113 ms to
-%                        the pulse onsets or 407 ms to the systolic peaks (the
-%                        medians of 64 ds003838 recordings at the finger).
+%                        the pulse onsets, 252 ms to the upslopes or 407 ms to
+%                        the systolic peaks (medians of the ds003838 recordings
+%                        at the finger).
 %                        'eeg': estimated from the cardiac field artifact of
 %                        the EEG (ESTIMATE_PAT_EEG: check its figure; on 6 test
 %                        subjects it was right on 3, wrong on 1 and not clear
@@ -722,10 +727,19 @@ if ~strcmpi(params.heart_signal,'off')
         % estimate: on 6 subjects of ds003838 the EEG estimate was right on 3,
         % wrong on 1 (404 ms, peak/median GFP 2.05, just above the 2 needed)
         % and not clear enough on 2.
-        if strcmpi(params.heart_signal,'ppg') && strcmp(params.analysis,'hep')
+        % Brain-heart coupling: 'default' unless set. On 57 ds003838
+        % recordings, coupling from the PPG onsets shifted back by the default
+        % PAT agreed better with the ECG's (Granger -log10 p r .91 vs .82,
+        % comodulation decisions kappa .97 vs .78, lag bias +0.08 vs +0.17 s;
+        % upslopes: .92 vs .70, .90 vs .87, +0.04 vs +0.23 s):
+        % unshifted, the beat-grid EEG windows sit a PAT after the heartbeats.
+        isCoup = strcmp(params.analysis,'coupling');
+        if strcmpi(params.heart_signal,'ppg') && (strcmp(params.analysis,'hep') || isCoup)
             if ~isfield(params,'ppg_transit') || isempty(params.ppg_transit)
                 params.ppg_transit = 'off';
+                if isCoup, params.ppg_transit = 'default'; end
             end
+            params.ppg_pulses = Rpeaks;    % the pulses themselves (PPG features of the coupling)
             detectMode = 'valleys';
             if isfield(params,'ppg_detect_mode') && ~isempty(params.ppg_detect_mode)
                 detectMode = params.ppg_detect_mode;
@@ -737,6 +751,9 @@ if ~strcmpi(params.heart_signal,'off')
             if isnumeric(params.ppg_transit)
                 pat = params.ppg_transit;
                 patInfo = struct('median',pat,'method','user');
+            elseif strcmpi(params.ppg_transit,'off') && isCoup
+                warning(['Coupling on the PPG pulses, which follow the heartbeats by ~110 ms (onsets) to ~410 ms ' ...
+                    '(systolic peaks): lags read as EEG-first by that delay.'])
             elseif strcmpi(params.ppg_transit,'off')
                 warning(['HEP time-locked to the PPG pulses, which follow the heartbeats by ~110 ms (onsets) to ~410 ms ' ...
                     '(systolic peaks) at the finger (pulse arrival time): ''ppg_transit'' is ''off'' (the default). To ' ...
@@ -745,7 +762,11 @@ if ~strcmpi(params.heart_signal,'off')
             elseif strcmpi(params.ppg_transit,'default')
                 pat = patDef;
                 patInfo = rmfield(def, 'note');
-                warning('BrainBeats:defaultPAT', '%s', ['Default pulse arrival time: ' def.note])
+                if isCoup     % a constant shift of the slow series: an error of tens of ms barely matters
+                    fprintf('Coupling: %s\n', def.note);
+                else
+                    warning('BrainBeats:defaultPAT', '%s', ['Default pulse arrival time: ' def.note])
+                end
             elseif ~isempty(ECGREF)
                 if ECGREF.srate ~= EEG.srate
                     ECGREF = pop_resample(ECGREF, EEG.srate);
@@ -792,7 +813,8 @@ if ~strcmpi(params.heart_signal,'off')
                 params.detected_beats = params.detected_beats - round(pat/1000*EEG.srate);
                 params.detected_beats(params.detected_beats < 1) = [];
                 EEG.brainbeats.preprocessings.ppg_transit = patInfo;
-                fprintf('PPG beats shifted by -%.0f ms to estimate the heartbeat times for HEP (%s). \n', pat, patInfo.method)
+                if isCoup, NN_t = NN_t - pat/1000; params.ppg_shift = pat/1000; end
+                fprintf('PPG beats shifted by -%.0f ms to estimate the heartbeat times (%s). \n', pat, patInfo.method)
             end
         end
 
@@ -942,7 +964,18 @@ elseif strcmp(params.analysis,'coupling')
         [~, ~, pOn, psig] = get_RR(double(PPGCH.data(1,:)), PPGCH.times, struct('fs', EEG.srate, 'heart_signal', 'ppg'));
         ppg = struct('onsets', pOn(:)', 'raw', double(PPGCH.data(1,:)), 'sig', psig(:)', 'window', [0.04 0.5]);
     elseif strcmpi(params.heart_signal,'ppg') && ~isempty(CARDIO)
-        ppg = struct('onsets', Rpeaks(:)', 'raw', double(CARDIO.data(best_elec,:)), 'sig', sig(:)', 'window', [-0.02 0.05]);
+        pOn = params.ppg_pulses(:)';      % not shifted by the PAT
+        win = [-0.02 0.05];               % onset from the beat (s): the beat itself
+        if isfield(params,'ppg_detect_mode') && strcmpi(params.ppg_detect_mode,'upslope')
+            % Pulse amplitude and baseline are measured from the onsets: those
+            % of the clean beats, up to 0.3 s before each upslope
+            [~, ~, on] = get_RR(double(CARDIO.data(best_elec,:)), CARDIO.times, setfield(params, 'ppg_detect_mode', 'valleys')); %#ok<SFLD>
+            on = on(:)';
+            pOn = on(arrayfun(@(o) any(pOn >= o & pOn <= o + 0.3*EEG.srate), on));
+            win = [-0.32 0.02];
+        end
+        if isfield(params,'ppg_shift'), win = win + params.ppg_shift; end   % beats moved back by the PAT
+        ppg = struct('onsets', pOn, 'raw', double(CARDIO.data(best_elec,:)), 'sig', sig(:)', 'window', win);
     end
 
     % Respiration: one or several proxies, all exogenous inputs
@@ -963,7 +996,7 @@ elseif strcmp(params.analysis,'coupling')
     if isempty(resp), resp = struct('source','none', 'signal', [], 't', [], 'amp', []); end
 
     % Series (band power per region, NN, respiration) and coupling
-    if strcmpi(params.heart_signal,'ppg')
+    if strcmpi(params.heart_signal,'ppg') && ~isfield(params,'ppg_shift')
         cfaWin = [-0.6 0.6];   % pulse beats follow the QRS by 0.1-0.4 s
     else
         cfaWin = [-0.3 0.7];
@@ -1115,7 +1148,7 @@ switch params.analysis
     otherwise   % 'coupling'
         coupArgs = argstr(params, {'coupling_resp' 'coupling_regions' 'coupling_bands' 'coupling_cfa' ...
             'coupling_grid' 'coupling_fs' 'coupling_window' 'coupling_maxlag' 'coupling_nboot' ...
-            'coupling_vascular' 'coupling_ppg' 'coupling_comod' 'coupling_comod_nnull' 'coupling_comod_seglen'});
+            'coupling_vascular' 'coupling_ppg' 'coupling_comod' 'coupling_comod_nnull' 'coupling_comod_seglen' 'ppg_transit'});
         com = sprintf('EEG = brainbeats_process(EEG,''analysis'',''coupling'',%s%s%s%s%s);', ...
             heartArgs, heartOpts, cleanOpts, coupArgs, common);
 end

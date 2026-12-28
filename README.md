@@ -183,6 +183,8 @@ With the plots on (from the BrainBeats window or `'vis_outputs',true`), the inte
 </p>
 <p align="center"><em>The interactive view of sub-047, on the direct Granger causality: theta power and the slow (LF) heart rhythm. Arrows point in the direction tested; dashed: significant before correction only (here frontal and posterior theta -> heart, as in the report); solid: after correction (none in this recording).</em></p>
 
+From a PPG (`'heart_signal','ppg'`), the pulse beats are shifted back to the heartbeats by the pulse arrival time (`'ppg_transit'`, 252 ms by default for the pulses timed at their steepest rise; `'auto'` measures it from an ECG channel), and the coupling then agrees closely with the ECG's (57 recordings with both). Respiration is better taken from a respiration channel or an ECG than from the PPG. The coupling is with the heart period: the coherence of the raw EEG with the raw ECG or PPG waveform is the cardiac field, measured by the HEP.
+
 The measures, their tests and their validation on simulated and real recordings: [docs/methods.md](docs/methods.md#3-brain-heart-coupling).
 
 ### 7. Intracranial EEG (sEEG, ECoG)

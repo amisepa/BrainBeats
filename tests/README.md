@@ -21,6 +21,8 @@ results and the date they were obtained). Run them from this folder, with EEGLAB
 | `test_fuzzy_fractal.m` | Fuzzy entropy and fractal dimension from ASCENT (values, warnings, NaN without ASCENT) | seconds |
 | `test_hrv_coherence.m` | Heart rhythm coherence: one window against a direct DFT, pure rhythms at 0.05-0.25 Hz at 60 and 90 bpm, invariance to amplitude, rise with the share of the rhythm, two rhythms, rhythms just outside and just inside 0.04-0.26 Hz, short recordings, gaps (left as they are or filled by clean_rr), NaN intervals, constant NN | seconds |
 | `test_features_synthetic.m` | HRV and EEG features against synthetic data with known values, and through the whole 'features' pipeline from a synthetic ECG | ~1 min |
+| `test_ppg_upslope.m` | PPG beats at the steepest point of the upstroke (`'ppg_detect_mode','upslope'`) on sub-047: same pulses as the onsets, intervals closer to the ECG's RR, its default pulse arrival time, HRV through the pipeline | ~1 min |
+| `test_ppg_coupling_transit.m` | Coupling from a PPG: beats shifted back by the pulse arrival time ('default', 'auto' from the ECG, 'off' with a warning), the beat grid on the ECG's, the history, the PPG-derived respiration kept | ~5 min |
 | `test_comod.m` | Comodulation coherence (COMPUTE_COMOD) against planted links with known lags, a common respiratory drive, one link among 32 tests, flat channels and gaps | ~1 min |
 | `test_comod_null.m` | Its circular-shift null on 40 simulated recordings without coupling, cut into short runs | ~2 min |
 | `test_coupling_engine.m` | The VAR engine of the coupling (fit, orders, state-space Granger causality, spectra, simulation) against long regressions and known models | ~2 min |

@@ -235,13 +235,20 @@ if params.heart
     if ~isempty(idx), params.ecg_corr = varargin{idx+1}; end
     idx = find(strcmpi(keys,'ssp_n'));
     if ~isempty(idx), params.ssp_n = varargin{idx+1}; end
-    % PPG fiducial: detect pulse-wave valleys (default) or peaks (get_RR.m)
+    % PPG fiducial (get_RR.m): the steepest point of the upstroke by default
+    % for HRV and coupling (intervals closest to the ECG's RR: ds003838,
+    % median r .996 vs .989 for the onsets), the pulse onsets ('valleys') for
+    % the HEP (time-locked to the earliest point of the pulse, whose default
+    % arrival time fits more people), or the systolic peaks
     idx = find(strcmpi(keys,'ppg_detect_mode'));
     if ~isempty(idx)
         params.ppg_detect_mode = varargin{idx+1};
-        if ~any(strcmpi(params.ppg_detect_mode, {'valleys','peaks'}))
-            error("'ppg_detect_mode' must be 'valleys' or 'peaks'.")
+        if ~any(strcmpi(params.ppg_detect_mode, {'valleys','upslope','peaks'}))
+            error("'ppg_detect_mode' must be 'valleys', 'upslope' or 'peaks'.")
         end
+    elseif strcmpi(params.heart_signal,'ppg')
+        params.ppg_detect_mode = 'upslope';
+        if strcmp(params.analysis,'hep'), params.ppg_detect_mode = 'valleys'; end
     end
 
     % HEP baseline: no correction (v1.7: the regression option was removed;
@@ -381,6 +388,8 @@ if params.heart
         end
     elseif strcmpi(params.heart_signal,'ppg') && strcmp(params.analysis,'hep')
         params.ppg_transit = 'off';
+    elseif strcmpi(params.heart_signal,'ppg') && strcmp(params.analysis,'coupling')
+        params.ppg_transit = 'default';   % the coupling's beat grid: see brainbeats_process
     end
 end
 
@@ -576,7 +585,7 @@ if params.eeg
     % HEP options have no effect on the other analyses
     if ~strcmp(params.analysis,'hep')
         ignored = given(startsWith(lower(given), {'ica_' 'hep_'}) & ~strcmpi(given, 'ica_method') | ...
-            ismember(lower(given), {'keep_heart' 'ppg_transit'}));   % 'ica_method': alias of 'icamethod', used by any cleaning
+            ismember(lower(given), {'keep_heart'}) | (strcmpi(given, 'ppg_transit') & ~strcmp(params.analysis,'coupling')));   % 'ica_method': alias of 'icamethod', used by any cleaning
         if ~isempty(ignored)
             warning("Input(s) ignored for '%s' (HEP only): %s.", params.analysis, strjoin(ignored, ', '))
         end

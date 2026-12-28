@@ -46,6 +46,13 @@ headers of the test and validation scripts.
       calibration in simulation only; test on the belt dataset before exposing it.
 - [ ] Belt-dataset heart residuals are heavy-tailed (kurtosis ~14 vs ~4 in ds003838):
       artifacts in its RR series (cached before the adaptive ectopic rule)?
+- [ ] Respiration from a PPG alone: its proxies (pulse baseline, amplitude) changed the
+      comodulation far more than the PPG heart period did (r .30 vs ECG-derived respiration;
+      ds003838, 2026-12-22). Which is closer to breathing needs EEG + PPG + a respiration belt
+      (polysomnography with the pulse-oximeter waveform, e.g. MESA or SHHS via NSRR, which needs
+      a data use agreement).
+- [ ] Python port (brainbeats-python): PPG 'upslope' default for HRV and coupling, and the
+      coupling's PAT shift ('ppg_transit','default'), as in MATLAB since 2026-12-22.
 - [ ] Interpolate single missed PPG pulses: scattered misses break the PPG series into pieces
       < 20 beats, and the PPG proxies are then left out (3 of 61 in ds003838).
 - [ ] A dataset with a belt and long recordings for the paper (MIT-BIH Polysomnographic, CAP

@@ -50,6 +50,9 @@ for c = 1:numel(cases)
         assert(P.hep_surrogates == 100 && strcmp(P.detectMethod,'grubbs') && strcmp(P.heart_removal,'none') && abs(P.conf_thresh - .75) < 1e-9)
         assert(strcmp(P.hep_level, cases{c}{4}) && isfield(P,'hep_roi') ~= strcmp(P.hep_level,'ics'))
         if strcmp(P.heart_signal,'ppg'), assert(strcmp(P.ppg_transit,'off') && strcmp(P.ppg_detect_mode,'valleys')); end
+    elseif strcmp(P.heart_signal,'ppg')
+        assert(strcmp(P.ppg_detect_mode,'upslope'))   % HRV and coupling: upslope by default
+        assert(P.highpass == 1 && P.lowpass == 40 && P.asr_cutoff == 30)
     else
         assert(P.highpass == 1 && P.lowpass == 40 && P.asr_cutoff == 30)
     end
