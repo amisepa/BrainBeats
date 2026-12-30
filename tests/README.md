@@ -14,6 +14,7 @@ results and the date they were obtained). Run them from this folder, with EEGLAB
 | `test_eeglab_menu.m` | The 'BrainBeats' menu of EEGLAB stays usable after a HEP run (opens EEGLAB) | ~5 min |
 | `test_ieeg_hep.m` | Intracranial EEG: detection, refusal of 'clean_eeg' and IC level, non-contact channels left out, the 'hep_winsor' default, a response planted in two contacts found and none in ten noise contacts, the figures | ~5 min |
 | `test_phase_power.m` | Phase reset or added evoked response (`bb_phase_power`) on simulated contacts with a known mechanism: two phase resets (reset index near 1), one added wave (near 0), three noise contacts not phase-locked; the heart channels iEEGLAB keeps aside put back at the data's rate (`bb_add_heart`) | ~1 min |
+| `test_add_heart.m` | The heart channels iEEGLAB keeps aside, on simulated data whose contact carries the ECG: same samples at four rates, without and with pauses; cuts of 1 sample to 1 s refused, also resampled or with their event deleted; the breaks and lengths that tell a cut from a pause (`bb_add_heart`) | seconds |
 | `test_compute_hep_tf.m` | HEP/HRSP/HRPC and surrogate statistics on synthetic data (no EEGLAB needed) | ~2 min |
 | `test_clean_rr_ectopic.m` | Ectopic-beat replacement and RR_ALTERNATION on synthetic RR series | seconds |
 | `test_thresholds.m` | Thresholds that must not depend on the data's units (rank, ECG flatline, PPG clipping) | seconds |
